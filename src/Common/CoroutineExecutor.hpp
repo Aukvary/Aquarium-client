@@ -21,8 +21,7 @@ public:
 
     explicit CoroutineExecutor(std::size_t workerCount = 2,
                                UiPoster uiPoster = nullptr)
-        : _uiPoster(std::move(uiPoster)),
-          _aliveFlag(std::make_shared<std::atomic<bool>>(true)) {
+        : _uiPoster(std::move(uiPoster)), _aliveFlag(true) {
         if (workerCount == 0) {
             workerCount = 1;
         }
@@ -66,21 +65,25 @@ public:
         }
     }
 
-    [[nodiscard]] bool IsStopped() const noexcept {
+    [[nodiscard]]
+    bool IsStopped() const noexcept {
         return _stopped.load(std::memory_order_acquire);
     }
 
-    [[nodiscard]] bool HasUiPoster() const noexcept {
+    [[nodiscard]]
+    bool HasUiPoster() const noexcept {
         return static_cast<bool>(_uiPoster);
     }
 
     struct BackgroundAwaiter {
         CoroutineExecutor* executor;
 
-        [[nodiscard]] bool await_ready() const noexcept {
+        [[nodiscard]]
+        bool await_ready() const noexcept {
             return executor == nullptr || executor->IsStopped();
         }
 
+        [[nodiscard]]
         bool await_suspend(std::coroutine_handle<> handle) const {
             return executor->Enqueue(handle);
         }
@@ -91,11 +94,13 @@ public:
     struct UiAwaiter {
         CoroutineExecutor* executor;
 
-        [[nodiscard]] bool await_ready() const noexcept {
+        [[nodiscard]]
+        bool await_ready() const noexcept {
             return executor == nullptr || executor->IsStopped() ||
                    !executor->HasUiPoster();
         }
 
+        [[nodiscard]]
         bool await_suspend(std::coroutine_handle<> handle) const {
             return executor->PostToUi(handle);
         }
@@ -103,11 +108,13 @@ public:
         void await_resume() const noexcept {}
     };
 
-    [[nodiscard]] BackgroundAwaiter Background() noexcept {
+    [[nodiscard]]
+    BackgroundAwaiter Background() noexcept {
         return BackgroundAwaiter{this};
     }
 
-    [[nodiscard]] UiAwaiter Ui() noexcept {
+    [[nodiscard]]
+    UiAwaiter Ui() noexcept {
         return UiAwaiter{this};
     }
 
@@ -190,7 +197,7 @@ private:
     }
 
     UiPoster _uiPoster;
-    std::shared_ptr<std::atomic<bool>> _aliveFlag;
+    std::atomic<bool> _aliveFlag;
     std::atomic<bool> _stopped{false};
     std::mutex _mutex;
     std::condition_variable_any _cv;

@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
+#include <iostream>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <ranges>
@@ -62,35 +64,52 @@ public:
         std::filesystem::path configPath = GetDefaultConfigPath());
 
     [[nodiscard]] static std::filesystem::path GetDefaultConfigPath();
-    template <std::ranges::input_range Range>
-        requires std::convertible_to<std::ranges::range_reference_t<Range>,
-                                     std::string_view>
-    [[nodiscard]] static CliOverrides ParseCommandLine(Range&& args) {
+    [[nodiscard]] static CliOverrides ParseCommandLine() {
         CliOverrides overrides;
-        for (auto it = std::ranges::begin(args); it != std::ranges::end(args);
-             ++it) {
-            std::string_view arg = *it;
-            if (arg == "--server" || arg == "-s") {
-                if (++it == std::ranges::end(args)) {
-                    break;
-                }
-                overrides.server = *it;
-            } else if (arg == "--token" || arg == "-t") {
-                if (++it == std::ranges::end(args)) {
-                    break;
-                }
-                overrides.token = *it;
-            } else if (arg == "--help" || arg == "-h") {
-                overrides.showHelp = true;
-            }
-        }
         return overrides;
     }
 
     bool Load();
     bool Save();
 
-    void ApplyOverrides(const CliOverrides& overrides);
+    template <std::ranges::input_range Range>
+        requires std::convertible_to<std::ranges::range_reference_t<Range>,
+                                     std::string_view>
+    void HandleArgs(Range&& args) {
+        std::optional<std::string_view> token;
+        bool hasChanged{false};
+        for (auto it = std::ranges::begin(args); it != std::ranges::end(args);
+             ++it) {
+
+            std::string_view arg = *it;
+            if (arg == "--server" || arg == "-s") {
+                if (++it == std::ranges::end(args)) {
+                    break;
+                }
+                _config.activeServer = *it;
+                hasChanged = true;
+            } else if (arg == "--token" || arg == "-t") {
+                if (++it == std::ranges::end(args)) {
+                    break;
+                }
+                hasChanged = true;
+            } else if (arg == "--help" || arg == "-h") {
+                std::cout
+                    << "Usage: aquarium-client [options]\n"
+                       "Options:\n"
+                       "  -s, --server <host:port>  Target server address\n"
+                       "  -t, --token <token>       Authentication token\n"
+                       "  -h, --help                Show this help message\n";
+                std::exit(0);
+            }
+        }
+
+        if (token)
+            _config.servers[_config.activeServer].authToken = *token;
+
+        if (hasChanged)
+            Save();
+    }
 
     [[nodiscard]] const ClientConfig& GetConfig() const noexcept;
     [[nodiscard]] ClientConfig& GetMutableConfig() noexcept;

@@ -87,24 +87,6 @@ std::filesystem::path ConfigManager::GetDefaultConfigPath() {
     return std::filesystem::current_path() / "config.json";
 }
 
-void ConfigManager::ApplyOverrides(const CliOverrides& overrides) {
-    _overrides = overrides;
-
-    if (!_overrides.server.has_value()) {
-        const char* envServer = std::getenv("AQUARIUM_SERVER");
-        if (envServer != nullptr && *envServer != '\0') {
-            _overrides.server = std::string_view(envServer);
-        }
-    }
-
-    if (!_overrides.token.has_value()) {
-        const char* envToken = std::getenv("AQUARIUM_TOKEN");
-        if (envToken != nullptr && *envToken != '\0') {
-            _overrides.token = std::string_view(envToken);
-        }
-    }
-}
-
 bool ConfigManager::Load() {
     std::error_code ec;
     if (!std::filesystem::exists(_configPath, ec)) {
@@ -183,16 +165,10 @@ ClientConfig& ConfigManager::GetMutableConfig() noexcept {
 }
 
 std::string ConfigManager::GetActiveServer() const {
-    if (_overrides.server.has_value()) {
-        return std::string(*_overrides.server);
-    }
     return _config.activeServer;
 }
 
 std::string ConfigManager::GetActiveToken() const {
-    if (_overrides.token.has_value()) {
-        return std::string(*_overrides.token);
-    }
     auto session = GetActiveSession();
     if (session.has_value()) {
         return session->authToken;
