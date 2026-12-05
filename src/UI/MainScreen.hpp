@@ -12,20 +12,19 @@
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/dom/elements.hpp>
-#include <optional>
 #include <string>
 
 namespace Aquarium::UI {
 
 class MainScreen {
 private:
-    [[nodiscard]] ftxui::Component BuildLayout();
-    [[nodiscard]] ftxui::Element RenderHeader() const;
+    [[nodiscard]]
+    ftxui::Component BuildLayout();
+    [[nodiscard]]
+    ftxui::Element RenderHeader() const;
 
     Config::ConfigManager& _configManager;
     Grpc::BackendClient _backendClient;
-    std::optional<Grpc::HealthChecker> _healthChecker;
-    std::optional<Grpc::EventSubscriber> _eventSubscriber;
 
     State::AppState _state;
     ftxui::ScreenInteractive _screen;
@@ -35,11 +34,11 @@ private:
     std::atomic<std::uint64_t> _sessionGeneration{0};
     std::atomic<bool> _isDeletingProject{false};
     std::string _projectModalError;
-    Common::CoroutineExecutor _executor;
+    Common::CoroutineExecutor<2> _executor;
+    Grpc::HealthChecker _healthChecker;
+    Grpc::EventSubscriber _eventSubscriber;
 
     void InitState();
-    void StartHealthMonitoring();
-    void StartEventSubscription();
     void HandleTaskEvent(const aquarium::api::TaskEvent& event);
     Common::DetachedTask FetchInitialData();
     void ExitToProjectSelector();
@@ -60,8 +59,10 @@ public:
     void Run();
     void Dispatch(const State::Action& action);
 
-    [[nodiscard]] const State::AppState& GetState() const noexcept;
-    [[nodiscard]] ftxui::ScreenInteractive& GetScreen() noexcept;
+    [[nodiscard]]
+    const State::AppState& GetState() const noexcept;
+    [[nodiscard]]
+    ftxui::ScreenInteractive& GetScreen() noexcept;
 };
 
 } // namespace Aquarium::UI

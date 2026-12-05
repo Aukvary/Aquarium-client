@@ -1,3 +1,4 @@
+#include "Common/CoroutineExecutor.hpp"
 #include "Common/TimeUtils.hpp"
 #include "Grpc/BackendClient.hpp"
 #include "State/AppState.hpp"
@@ -16,6 +17,7 @@
 #include <chrono>
 #include <ftxui/component/event.hpp>
 #include <ftxui/screen/screen.hpp>
+#include <functional>
 #include <gtest/gtest.h>
 #include <memory>
 #include <string>
@@ -329,7 +331,10 @@ TEST(UiComponentsTest, TaskBoardViewRendersThreeColumns) {
     };
 
     Grpc::BackendClient offlineClient(std::shared_ptr<grpc::ChannelInterface>{});
-    auto comp = Views::CreateTaskBoardView(state, dispatch, offlineClient);
+    Common::CoroutineExecutor<2> executor(
+        [](std::function<void()> fn) { fn(); });
+    auto comp =
+        Views::CreateTaskBoardView(state, dispatch, offlineClient, executor);
     auto elem = comp->Render();
     auto screen = Screen::Create(Dimension::Fixed(160), Dimension::Fixed(25));
     Render(screen, elem);
@@ -401,8 +406,10 @@ TEST(UiComponentsTest, ReviewViewRendersInReviewTasksAndActions) {
     state.selectedTaskId = 2;
 
     Grpc::BackendClient offlineClient(std::shared_ptr<grpc::ChannelInterface>{});
-    auto comp =
-        Views::CreateReviewView(state, [](const State::Action&) {}, offlineClient);
+    Common::CoroutineExecutor<2> executor(
+        [](std::function<void()> fn) { fn(); });
+    auto comp = Views::CreateReviewView(
+        state, [](const State::Action&) {}, offlineClient, executor);
     auto elem = comp->Render();
     auto screen = Screen::Create(Dimension::Fixed(160), Dimension::Fixed(25));
     Render(screen, elem);
@@ -433,7 +440,10 @@ TEST(UiComponentsTest, CreateTaskViewRendersFormAndHandlesValidation) {
     };
 
     Grpc::BackendClient offlineClient(std::shared_ptr<grpc::ChannelInterface>{});
-    auto comp = Views::CreateCreateTaskView(state, dispatch, offlineClient);
+    Common::CoroutineExecutor<2> executor(
+        [](std::function<void()> fn) { fn(); });
+    auto comp =
+        Views::CreateCreateTaskView(state, dispatch, offlineClient, executor);
     auto elem = comp->Render();
     auto screen = Screen::Create(Dimension::Fixed(100), Dimension::Fixed(30));
     Render(screen, elem);
@@ -461,8 +471,10 @@ TEST(UiComponentsTest, CreateTaskViewDynamicSessionAndAuthValidation) {
     state.session.userId = 0; // Unauthenticated at startup
 
     Grpc::BackendClient offlineClient(std::shared_ptr<grpc::ChannelInterface>{});
+    Common::CoroutineExecutor<2> executor(
+        [](std::function<void()> fn) { fn(); });
     auto comp = Views::CreateCreateTaskView(
-        state, [](const State::Action&) {}, offlineClient);
+        state, [](const State::Action&) {}, offlineClient, executor);
 
     // Type a title
     for (char c : std::string("Task Alpha")) {
@@ -545,7 +557,10 @@ TEST(UiComponentsTest, TaskBoardViewSearchQueryInputAndBackspaceRestoresTasks) {
     };
 
     Grpc::BackendClient offlineClient(std::shared_ptr<grpc::ChannelInterface>{});
-    auto comp = Views::CreateTaskBoardView(state, dispatch, offlineClient);
+    Common::CoroutineExecutor<2> executor(
+        [](std::function<void()> fn) { fn(); });
+    auto comp =
+        Views::CreateTaskBoardView(state, dispatch, offlineClient, executor);
 
     // Initial render: both tasks visible
     auto screen = Screen::Create(Dimension::Fixed(160), Dimension::Fixed(25));
@@ -720,7 +735,10 @@ TEST(UiComponentsTest, TaskBoardViewScopeToggleSwitchesAllAndMyTasks) {
     };
 
     Grpc::BackendClient offlineClient(std::shared_ptr<grpc::ChannelInterface>{});
-    auto comp = Views::CreateTaskBoardView(state, dispatch, offlineClient);
+    Common::CoroutineExecutor<2> executor(
+        [](std::function<void()> fn) { fn(); });
+    auto comp =
+        Views::CreateTaskBoardView(state, dispatch, offlineClient, executor);
     auto screen = Screen::Create(Dimension::Fixed(160), Dimension::Fixed(25));
     Render(screen, comp->Render());
     std::string rendered = screen.ToString();
@@ -778,7 +796,10 @@ TEST(UiComponentsTest, ReviewViewScopeToggleFiltersByCurrentUser) {
     };
 
     Grpc::BackendClient offlineClient(std::shared_ptr<grpc::ChannelInterface>{});
-    auto comp = Views::CreateReviewView(state, dispatch, offlineClient);
+    Common::CoroutineExecutor<2> executor(
+        [](std::function<void()> fn) { fn(); });
+    auto comp =
+        Views::CreateReviewView(state, dispatch, offlineClient, executor);
     auto screen = Screen::Create(Dimension::Fixed(160), Dimension::Fixed(25));
     Render(screen, comp->Render());
     std::string rendered = screen.ToString();

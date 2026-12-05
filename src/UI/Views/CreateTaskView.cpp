@@ -57,7 +57,7 @@ Component
 CreateCreateTaskView(const State::AppState& state,
                      std::function<void(const State::Action&)> dispatch,
                      Grpc::BackendClient& client,
-                     Common::CoroutineExecutor* executor) {
+                     Common::CoroutineExecutor<2>& executor) {
     auto form = std::make_shared<CreateTaskFormState>();
 
     InputOption singleOpt;
@@ -80,7 +80,7 @@ CreateCreateTaskView(const State::AppState& state,
         }
     });
 
-    auto submitForm = [&state, dispatch, &client, executor,
+    auto submitForm = [&state, dispatch, &client, &executor,
                        form]() -> Common::DetachedTask {
         if (form->title.empty()) {
             form->error = "Task title cannot be empty.";
@@ -99,7 +99,6 @@ CreateCreateTaskView(const State::AppState& state,
         req.set_authorid(state.session.userId);
         req.set_status(form->status);
 
-        // Parse workers (comma-separated list of IDs)
         if (!form->workers.empty()) {
             std::string_view remaining(form->workers);
             while (!remaining.empty()) {
@@ -114,7 +113,7 @@ CreateCreateTaskView(const State::AppState& state,
                     if (!ParseInt64Exact(token, wid)) {
                         form->error = "Invalid worker ID: '";
                         form->error += token;
-                        form->error += "'";
+                        form->error += '\'';
                         co_return;
                     }
                     req.add_workerids(wid);
@@ -126,7 +125,6 @@ CreateCreateTaskView(const State::AppState& state,
             }
         }
 
-        // Parse checker
         if (!form->checker.empty()) {
             std::int64_t cid = 0;
             if (!ParseInt64Exact(form->checker, cid)) {
@@ -136,7 +134,6 @@ CreateCreateTaskView(const State::AppState& state,
             req.set_checkerid(cid);
         }
 
-        // Parse due date
         if (!form->dueDate.empty()) {
             auto tsOpt = Common::ParseDate(form->dueDate);
             if (!tsOpt.has_value()) {
@@ -153,13 +150,13 @@ CreateCreateTaskView(const State::AppState& state,
             co_return;
         }
 
-        co_await Common::ResumeBackground(executor);
-        if (executor != nullptr && executor->IsStopped()) {
+        co_await executor.Background();
+        if (executor.IsStopped()) {
             co_return;
         }
         auto res = client.CreateTask(req);
-        co_await Common::ResumeUi(executor);
-        if (executor != nullptr && executor->IsStopped()) {
+        co_await executor.Ui();
+        if (executor.IsStopped()) {
             co_return;
         }
         if (res.HasValue()) {
@@ -200,7 +197,6 @@ CreateCreateTaskView(const State::AppState& state,
                                              workersInput, checkerInput,
                                              btnToggleStatus, dueDateInput,
                                              btnSubmit, btnCancel, form] {
-        // Build available users summary
         std::string usersSummary = "Available Team Members: ";
         if (state.users.empty()) {
             usersSummary += "None";

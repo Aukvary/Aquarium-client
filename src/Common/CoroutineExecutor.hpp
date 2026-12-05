@@ -1,34 +1,30 @@
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <coroutine>
 #include <cstddef>
 #include <deque>
 #include <functional>
-#include <memory>
 #include <mutex>
 #include <stop_token>
 #include <thread>
 #include <utility>
-#include <vector>
 
 namespace Aquarium::Common {
 
+template <std::size_t SIZE>
+    requires(SIZE > 0)
 class CoroutineExecutor {
 public:
     using UiPoster = std::function<void(std::function<void()>)>;
 
-    explicit CoroutineExecutor(std::size_t workerCount = 2,
-                               UiPoster uiPoster = nullptr)
-        : _uiPoster(std::move(uiPoster)), _aliveFlag(true) {
-        if (workerCount == 0) {
-            workerCount = 1;
-        }
-        _workers.reserve(workerCount);
-        for (std::size_t i = 0; i < workerCount; ++i) {
-            _workers.emplace_back(
-                [this](std::stop_token st) { WorkerLoop(st); });
+    explicit CoroutineExecutor(UiPoster uiPoster)
+        : _uiPoster(std::move(uiPoster)) {
+        for (auto& worker : _workers) {
+            worker =
+                std::jthread([this](std::stop_token st) { WorkerLoop(st); });
         }
     }
 
@@ -42,26 +38,30 @@ public:
     CoroutineExecutor& operator=(CoroutineExecutor&&) = delete;
 
     void Stop() {
-        _aliveFlag->store(false, std::memory_order_release);
-        std::deque<std::coroutine_handle<>> pending;
         {
             std::scoped_lock lock(_mutex);
+
             if (_stopped.exchange(true, std::memory_order_acq_rel)) {
                 return;
             }
-            pending.swap(_queue);
         }
-        _cv.notify_all();
+
         for (auto& worker : _workers) {
             worker.request_stop();
+        }
+
+        _cv.notify_all();
+        _uiSpaceAvailable.notify_all();
+
+        for (auto& worker : _workers) {
             if (worker.joinable()) {
                 worker.join();
             }
         }
-        for (auto handle : pending) {
-            if (handle) {
-                handle.destroy();
-            }
+
+        _queue.clear();
+        for (auto& pending : _uiQueue) {
+            pending = PendingHandle{};
         }
     }
 
@@ -70,39 +70,33 @@ public:
         return _stopped.load(std::memory_order_acquire);
     }
 
-    [[nodiscard]]
-    bool HasUiPoster() const noexcept {
-        return static_cast<bool>(_uiPoster);
-    }
-
     struct BackgroundAwaiter {
-        CoroutineExecutor* executor;
+        CoroutineExecutor& executor;
 
         [[nodiscard]]
         bool await_ready() const noexcept {
-            return executor == nullptr || executor->IsStopped();
+            return executor.IsStopped();
         }
 
         [[nodiscard]]
         bool await_suspend(std::coroutine_handle<> handle) const {
-            return executor->Enqueue(handle);
+            return executor.Enqueue(handle);
         }
 
         void await_resume() const noexcept {}
     };
 
     struct UiAwaiter {
-        CoroutineExecutor* executor;
+        CoroutineExecutor& executor;
 
         [[nodiscard]]
         bool await_ready() const noexcept {
-            return executor == nullptr || executor->IsStopped() ||
-                   !executor->HasUiPoster();
+            return executor.IsStopped();
         }
 
         [[nodiscard]]
         bool await_suspend(std::coroutine_handle<> handle) const {
-            return executor->PostToUi(handle);
+            return executor.PostToUi(handle);
         }
 
         void await_resume() const noexcept {}
@@ -110,36 +104,55 @@ public:
 
     [[nodiscard]]
     BackgroundAwaiter Background() noexcept {
-        return BackgroundAwaiter{this};
+        return BackgroundAwaiter{*this};
     }
 
     [[nodiscard]]
     UiAwaiter Ui() noexcept {
-        return UiAwaiter{this};
+        return UiAwaiter{*this};
     }
 
 private:
-    struct PendingHandle {
-        std::coroutine_handle<> handle;
+    class PendingHandle {
+    public:
+        explicit PendingHandle(std::coroutine_handle<> handle = {}) noexcept
+            : _handle(handle) {}
 
-        explicit PendingHandle(std::coroutine_handle<> h) noexcept
-            : handle(h) {}
+        PendingHandle(PendingHandle&& other) noexcept
+            : _handle(std::exchange(other._handle, {})) {}
+
+        PendingHandle& operator=(PendingHandle&& other) noexcept {
+            PendingHandle previous(std::move(*this));
+            _handle = std::exchange(other._handle, {});
+            return *this;
+        }
 
         ~PendingHandle() {
-            if (handle) {
-                handle.destroy();
+            if (_handle) {
+                _handle.destroy();
             }
         }
-
-        PendingHandle(const PendingHandle&) = delete;
-        PendingHandle& operator=(const PendingHandle&) = delete;
 
         void Resume() noexcept {
-            if (auto h = std::exchange(handle, nullptr)) {
-                h.resume();
+            if (auto handle = std::exchange(_handle, {})) {
+                handle.resume();
             }
         }
+
+    private:
+        std::coroutine_handle<> _handle;
     };
+
+    UiPoster _uiPoster;
+    std::atomic<bool> _stopped{false};
+    std::mutex _mutex;
+    std::condition_variable_any _cv;
+    std::deque<PendingHandle> _queue;
+    std::condition_variable _uiSpaceAvailable;
+    std::array<PendingHandle, SIZE> _uiQueue;
+    std::size_t _uiHead{0};
+    std::size_t _uiSize{0};
+    std::array<std::jthread, SIZE> _workers;
 
     bool Enqueue(std::coroutine_handle<> handle) {
         {
@@ -147,29 +160,57 @@ private:
             if (_stopped.load(std::memory_order_acquire)) {
                 return false;
             }
-            _queue.push_back(handle);
+            _queue.emplace_back(handle);
         }
         _cv.notify_one();
         return true;
     }
 
     bool PostToUi(std::coroutine_handle<> handle) {
-        if (!_uiPoster || _stopped.load(std::memory_order_acquire)) {
-            return false;
-        }
-        auto pending = std::make_shared<PendingHandle>(handle);
-        auto alive = _aliveFlag;
-        _uiPoster([pending = std::move(pending), alive = std::move(alive)] {
-            if (alive->load(std::memory_order_acquire)) {
-                pending->Resume();
+        {
+            std::unique_lock lock(_mutex);
+            if (!IsStopped() && _uiSize == _uiQueue.size()) {
+                lock.unlock();
+                _uiPoster([this] { DrainUiQueue(); });
+                lock.lock();
+                _uiSpaceAvailable.wait(lock, [this] {
+                    return IsStopped() || _uiSize < _uiQueue.size();
+                });
             }
-        });
+            if (IsStopped()) {
+                return false;
+            }
+            const auto tail = (_uiHead + _uiSize) % _uiQueue.size();
+            _uiQueue[tail] = PendingHandle(handle);
+            ++_uiSize;
+        }
+
+        _uiPoster([this] { DrainUiQueue(); });
         return true;
+    }
+
+    void DrainUiQueue() {
+        for (;;) {
+            PendingHandle pending;
+            {
+                std::scoped_lock lock(_mutex);
+                if (IsStopped() || _uiSize == 0) {
+                    return;
+                }
+
+                pending = std::move(_uiQueue[_uiHead]);
+                _uiHead = (_uiHead + 1) % _uiQueue.size();
+                --_uiSize;
+            }
+
+            _uiSpaceAvailable.notify_one();
+            pending.Resume();
+        }
     }
 
     void WorkerLoop(std::stop_token stopToken) {
         while (!stopToken.stop_requested()) {
-            std::coroutine_handle<> taskHandle;
+            PendingHandle pending;
             {
                 std::unique_lock lock(_mutex);
                 _cv.wait(lock, stopToken, [this, &stopToken] {
@@ -186,33 +227,14 @@ private:
                 if (_queue.empty()) {
                     continue;
                 }
-                taskHandle = _queue.front();
+
+                pending = std::move(_queue.front());
                 _queue.pop_front();
             }
 
-            if (taskHandle) {
-                taskHandle.resume();
-            }
+            pending.Resume();
         }
     }
-
-    UiPoster _uiPoster;
-    std::atomic<bool> _aliveFlag;
-    std::atomic<bool> _stopped{false};
-    std::mutex _mutex;
-    std::condition_variable_any _cv;
-    std::deque<std::coroutine_handle<>> _queue;
-    std::vector<std::jthread> _workers;
 };
-
-[[nodiscard]] inline CoroutineExecutor::BackgroundAwaiter
-ResumeBackground(CoroutineExecutor* executor) noexcept {
-    return CoroutineExecutor::BackgroundAwaiter{executor};
-}
-
-[[nodiscard]] inline CoroutineExecutor::UiAwaiter
-ResumeUi(CoroutineExecutor* executor) noexcept {
-    return CoroutineExecutor::UiAwaiter{executor};
-}
 
 } // namespace Aquarium::Common

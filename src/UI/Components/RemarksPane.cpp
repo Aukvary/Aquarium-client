@@ -1,4 +1,4 @@
-#include "RemarksPane.hpp"
+#include "./RemarksPane.hpp"
 
 #include "Common/TimeUtils.hpp"
 
@@ -16,7 +16,9 @@
 #include <ftxui/util/autoreset.hpp>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <string>
+#include <TaskStoreService.pb.h>
 #include <unordered_set>
 #include <utility>
 
@@ -130,6 +132,7 @@ public:
                          std::shared_ptr<RemarksScrollState> scrollState)
         : _state(state), _scrollState(std::move(scrollState)) {}
 
+    [[nodiscard]]
     bool Focusable() const override {
         return _state.selectedTaskId.has_value();
     }
@@ -145,10 +148,8 @@ public:
             std::unordered_set<std::int64_t> seenCommentIds;
             seenCommentIds.reserve(_state.activeComments.size());
             commentElements.reserve(_state.activeComments.size());
-            // Display newest remarks at the top.
-            for (auto it = _state.activeComments.rbegin();
-                 it != _state.activeComments.rend(); ++it) {
-                const auto& comment = *it;
+            for (const aquarium::api::Comment& comment :
+                 _state.activeComments | std::ranges::views::reverse) {
                 if (comment.id() > 0 &&
                     !seenCommentIds.insert(comment.id()).second) {
                     continue;

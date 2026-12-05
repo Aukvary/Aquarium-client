@@ -95,20 +95,33 @@ MainScreen::MainScreen(Config::ConfigManager& configManager)
       _backendClient(configManager.GetActiveServer(),
                      configManager.GetActiveToken()),
       _screen(ScreenInteractive::Fullscreen()),
-      _executor(2, [this](std::function<void()> fn) {
+      _executor([this](std::function<void()> fn) {
           _screen.Post(std::move(fn));
           _screen.PostEvent(Event::Custom);
-      }) {
+      }),
+      _healthChecker(
+          _backendClient,
+          std::chrono::seconds(5),
+          [this](const Common::Result<aquarium::api::HealthResponse>& result) {
+              const bool serving = result.HasValue() &&
+                                   result.Value().status() ==
+                                       aquarium::api::HealthResponse::SERVING;
+              const auto status = serving ? State::ConnectionStatus::Connected
+                                          : State::ConnectionStatus::Offline;
+              Dispatch(State::SetConnectionStatusAction{status});
+          }),
+      _eventSubscriber(
+          _backendClient,
+          [this](const aquarium::api::TaskEvent& event) {
+              HandleTaskEvent(event);
+          },
+          [this] { FetchInitialData(); }) {
     InitState();
 }
 
 MainScreen::~MainScreen() {
-    if (_healthChecker) {
-        _healthChecker->Stop();
-    }
-    if (_eventSubscriber) {
-        _eventSubscriber->Stop();
-    }
+    _healthChecker.Stop();
+    _eventSubscriber.Stop();
     _executor.Stop();
 }
 
@@ -134,40 +147,6 @@ void MainScreen::InitState() {
             _showAuthModal = true;
         }
     }
-}
-
-void MainScreen::StartHealthMonitoring() {
-    if (_healthChecker) {
-        _healthChecker->Stop();
-    }
-
-    _healthChecker.emplace(
-        _backendClient, std::chrono::seconds(5),
-        [this](const Common::Result<aquarium::api::HealthResponse>& result) {
-            if (result.HasValue() &&
-                result.Value().status() ==
-                    aquarium::api::HealthResponse::SERVING) {
-                Dispatch(State::SetConnectionStatusAction{
-                    State::ConnectionStatus::Connected});
-            } else {
-                Dispatch(State::SetConnectionStatusAction{
-                    State::ConnectionStatus::Offline});
-            }
-        });
-    _healthChecker->Start();
-}
-
-void MainScreen::StartEventSubscription() {
-    if (_eventSubscriber) {
-        _eventSubscriber->Stop();
-    }
-    _eventSubscriber.emplace(
-        _backendClient,
-        [this](const aquarium::api::TaskEvent& event) {
-            HandleTaskEvent(event);
-        },
-        [this] { FetchInitialData(); });
-    _eventSubscriber->Start();
 }
 
 void MainScreen::HandleTaskEvent(const aquarium::api::TaskEvent& event) {
@@ -354,12 +333,8 @@ void MainScreen::ExitToProjectSelector() {
     ++_sessionGeneration;
     _projectModalError.clear();
 
-    if (_healthChecker) {
-        _healthChecker->Stop();
-    }
-    if (_eventSubscriber) {
-        _eventSubscriber->Stop();
-    }
+    _healthChecker.Stop();
+    _eventSubscriber.Stop();
     _backendClient.SetAuthToken("");
 
     Dispatch(State::ExitProjectAction{});
@@ -376,6 +351,10 @@ void MainScreen::HandleSelectProject(const std::string& server) {
         return;
     }
 
+    ++_sessionGeneration;
+    _healthChecker.Stop();
+    _eventSubscriber.Stop();
+
     auto session = _configManager.GetActiveSession();
     if (!session.has_value() || session->authToken.empty()) {
         _backendClient.SetTargetServer(server);
@@ -388,14 +367,6 @@ void MainScreen::HandleSelectProject(const std::string& server) {
         });
         Dispatch(State::OpenModalAction{State::ModalType::AuthModal});
         return;
-    }
-
-    ++_sessionGeneration;
-    if (_healthChecker) {
-        _healthChecker->Stop();
-    }
-    if (_eventSubscriber) {
-        _eventSubscriber->Stop();
     }
 
     _backendClient.SetTargetServer(server);
@@ -415,13 +386,13 @@ void MainScreen::HandleSelectProject(const std::string& server) {
         .severity = State::ToastSeverity::Success,
     });
 
-    StartHealthMonitoring();
-    StartEventSubscription();
+    _healthChecker.Start();
+    _eventSubscriber.Start();
     FetchInitialData();
 }
 
 Common::DetachedTask MainScreen::HandleDeleteProject(std::string server,
-                                                      bool forceLocal) {
+                                                     bool forceLocal) {
     const auto& servers = _configManager.GetConfig().servers;
     auto it = servers.find(server);
     if (it == servers.end()) {
@@ -456,7 +427,9 @@ Common::DetachedTask MainScreen::HandleDeleteProject(std::string server,
         .details = "",
     });
 
-    if (_backendClient.GetTargetServer() == "custom_channel") {
+    if (_backendClient.GetTargetServer() ==
+        "custom_channel") { // TODO: сделать отдельной константой или через
+                            // std::variant<std::string, что-то другое>
         _backendClient.SetAuthToken(entry.authToken);
         res = _backendClient.DeleteUser(entry.userId);
     } else {
@@ -475,12 +448,11 @@ Common::DetachedTask MainScreen::HandleDeleteProject(std::string server,
         _configManager.RemoveProject(server);
         _projectModalError.clear();
         _state = Reducer::Reduce(
-            _state,
-            State::ShowToastAction{
-                .message = "Project '" + server +
-                           "' deleted and user removed from server.",
-                .severity = State::ToastSeverity::Success,
-            });
+            _state, State::ShowToastAction{
+                        .message = "Project '" + server +
+                                   "' deleted and user removed from server.",
+                        .severity = State::ToastSeverity::Success,
+                    });
     } else if (res.Error().code == Common::AppErrorCode::UNAUTHENTICATED ||
                res.Error().code == Common::AppErrorCode::NOT_FOUND) {
         _configManager.RemoveProject(server);
@@ -494,24 +466,20 @@ Common::DetachedTask MainScreen::HandleDeleteProject(std::string server,
     } else {
         _projectModalError =
             "Failed to delete user from server: " + res.Error().message;
-        _state = Reducer::Reduce(_state,
-                                 State::ShowToastAction{
-                                     .message = _projectModalError,
-                                     .severity = State::ToastSeverity::Error,
-                                 });
+        _state =
+            Reducer::Reduce(_state, State::ShowToastAction{
+                                        .message = _projectModalError,
+                                        .severity = State::ToastSeverity::Error,
+                                    });
     }
 }
 
 Common::DetachedTask MainScreen::HandleAuthSubmit(std::string server,
-                                                   std::string name,
-                                                   std::string inviteKey) {
+                                                  std::string name,
+                                                  std::string inviteKey) {
     const auto generation = ++_sessionGeneration;
-    if (_healthChecker) {
-        _healthChecker->Stop();
-    }
-    if (_eventSubscriber) {
-        _eventSubscriber->Stop();
-    }
+    _healthChecker.Stop();
+    _eventSubscriber.Stop();
 
     co_await _executor.Background();
     if (_executor.IsStopped() || generation != _sessionGeneration.load()) {
@@ -528,7 +496,7 @@ Common::DetachedTask MainScreen::HandleAuthSubmit(std::string server,
     }
 
     if (res.HasValue()) {
-        auto user = res.Value();
+        const aquarium::api::User& user = res.Value();
         _configManager.SaveProjectSession(server, user.id(), user.name(),
                                           user.key());
         _backendClient.SetAuthToken(user.key());
@@ -539,6 +507,7 @@ Common::DetachedTask MainScreen::HandleAuthSubmit(std::string server,
             .userName = user.name(),
             .token = user.key(),
         });
+
         Dispatch(State::SetConnectionStatusAction{
             State::ConnectionStatus::Connecting});
         Dispatch(State::CloseModalAction{});
@@ -546,8 +515,8 @@ Common::DetachedTask MainScreen::HandleAuthSubmit(std::string server,
             .message = "Successfully registered as " + user.name() + "!",
             .severity = State::ToastSeverity::Success,
         });
-        StartHealthMonitoring();
-        StartEventSubscription();
+        _healthChecker.Start();
+        _eventSubscriber.Start();
         FetchInitialData();
     } else {
         Dispatch(State::ShowToastAction{
@@ -565,16 +534,16 @@ Component MainScreen::BuildLayout() {
     auto statusBar = Components::CreateStatusBar(_state);
 
     auto taskBoard = Views::CreateTaskBoardView(
-        _state, [this](const State::Action& a) { Dispatch(a); },
-        _backendClient, &_executor);
+        _state, [this](const State::Action& a) { Dispatch(a); }, _backendClient,
+        _executor);
 
     auto reviewView = Views::CreateReviewView(
-        _state, [this](const State::Action& a) { Dispatch(a); },
-        _backendClient, &_executor);
+        _state, [this](const State::Action& a) { Dispatch(a); }, _backendClient,
+        _executor);
 
     auto createTaskView = Views::CreateCreateTaskView(
-        _state, [this](const State::Action& a) { Dispatch(a); },
-        _backendClient, &_executor);
+        _state, [this](const State::Action& a) { Dispatch(a); }, _backendClient,
+        _executor);
 
     auto tabWorkspace = Container::Tab({taskBoard, reviewView, createTaskView},
                                        &_activeTabIndex);
@@ -683,8 +652,8 @@ Component MainScreen::BuildLayout() {
 
 void MainScreen::Run() {
     if (_state.session.IsAuthenticated()) {
-        StartHealthMonitoring();
-        StartEventSubscription();
+        _healthChecker.Start();
+        _eventSubscriber.Start();
         FetchInitialData();
     }
     auto rootComponent = BuildLayout();

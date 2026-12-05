@@ -7,7 +7,8 @@ namespace Aquarium::State {
 
 class Reducer {
 public:
-    [[nodiscard]] static AppState Reduce(AppState state, const Action& action);
+    [[nodiscard]]
+    static AppState Reduce(AppState state, const Action& action);
 };
 
 } // namespace Aquarium::State

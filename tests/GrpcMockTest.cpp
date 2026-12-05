@@ -506,15 +506,14 @@ TEST(CoroutineExecutorTest, SwitchesBetweenBackgroundAndUiThreads) {
     std::condition_variable uiCv;
     std::vector<std::function<void()>> uiQueue;
 
-    Common::CoroutineExecutor executor(
-        2, [&](std::function<void()> fn) {
-            uiPosterInvoked.store(true);
-            {
-                std::scoped_lock lock(uiMutex);
-                uiQueue.push_back(std::move(fn));
-            }
-            uiCv.notify_one();
-        });
+    Common::CoroutineExecutor<2> executor([&](std::function<void()> fn) {
+        uiPosterInvoked.store(true);
+        {
+            std::scoped_lock lock(uiMutex);
+            uiQueue.push_back(std::move(fn));
+        }
+        uiCv.notify_one();
+    });
 
     auto runCoroutine = [&]() -> Common::DetachedTask {
         co_await executor.Background();
@@ -557,7 +556,8 @@ TEST_F(BackendClientTest, TaskBoardScrollFetchesCommentsAsynchronously) {
 
     std::mutex stateMutex;
     std::condition_variable stateCv;
-    Common::CoroutineExecutor executor(2);
+    Common::CoroutineExecutor<2> executor(
+        [](std::function<void()> fn) { fn(); });
 
     auto dispatch = [&](const State::Action& action) {
         {
@@ -567,8 +567,8 @@ TEST_F(BackendClientTest, TaskBoardScrollFetchesCommentsAsynchronously) {
         stateCv.notify_all();
     };
 
-    auto view = UI::Views::CreateTaskBoardView(state, dispatch, *_client,
-                                               &executor);
+    auto view =
+        UI::Views::CreateTaskBoardView(state, dispatch, *_client, executor);
 
     // Pressing 'j' must immediately select task #2 without blocking the UI
     // thread and then asynchronously load comments in the background.

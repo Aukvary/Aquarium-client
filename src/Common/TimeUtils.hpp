@@ -8,23 +8,18 @@
 #include <string_view>
 
 namespace Aquarium::Common {
-
-inline std::string
-FormatTimestamp(const google::protobuf::Timestamp& ts,
-                const char* format = "%Y-%m-%d %H:%M") {
+inline std::string FormatTimestamp(const google::protobuf::Timestamp& ts,
+                                   const char* format = "%Y-%m-%d %H:%M") {
     if (ts.seconds() == 0 && ts.nanos() == 0) {
         return "-";
     }
     auto rawTime = static_cast<std::time_t>(ts.seconds());
     std::tm timeInfo{};
-#if defined(_WIN32)
-    localtime_s(&timeInfo, &rawTime);
-#else
     localtime_r(&rawTime, &timeInfo);
-#endif
-    char buf[64];
-    const auto written = std::strftime(buf, sizeof(buf), format, &timeInfo);
-    return written > 0 ? std::string(buf, written) : std::string{};
+    std::array<char, 64> buf;
+    const auto written =
+        std::strftime(buf.data(), sizeof(buf), format, &timeInfo);
+    return written > 0 ? std::string(buf.data(), written) : std::string{};
 }
 
 inline std::optional<google::protobuf::Timestamp>
@@ -49,11 +44,7 @@ ParseDate(std::string_view dateStr) {
     tm.tm_year = year - 1900;
     tm.tm_mon = month - 1;
     tm.tm_mday = day;
-#if defined(_WIN32)
-    std::time_t t = _mkgmtime(&tm);
-#else
     std::time_t t = timegm(&tm);
-#endif
     if (t == -1) {
         return std::nullopt;
     }

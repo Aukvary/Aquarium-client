@@ -83,12 +83,12 @@ Component
 CreateTaskBoardView(const State::AppState& state,
                     const std::function<void(const State::Action&)>& dispatch,
                     Grpc::BackendClient& client,
-                    Common::CoroutineExecutor* executor) {
+                    Common::CoroutineExecutor<2>& executor) {
     auto searchQuery = std::make_shared<std::string>(state.filter.searchQuery);
     auto commentFetchSeq = std::make_shared<std::atomic<std::uint64_t>>(0);
 
     auto selectTaskAndFetchComments =
-        [dispatch, &client, executor,
+        [dispatch, &client, &executor,
          commentFetchSeq](std::int64_t taskId) -> Common::DetachedTask {
         dispatch(State::SelectTaskAction{taskId});
         if (!client.HasChannel()) {
@@ -97,13 +97,13 @@ CreateTaskBoardView(const State::AppState& state,
         const auto seq =
             commentFetchSeq->fetch_add(1, std::memory_order_acq_rel) + 1;
         dispatch(State::SetLoadingCommentsAction{true});
-        co_await Common::ResumeBackground(executor);
-        if ((executor != nullptr && executor->IsStopped()) ||
+        co_await executor.Background();
+        if (executor.IsStopped() ||
             seq != commentFetchSeq->load(std::memory_order_acquire)) {
             co_return;
         }
         auto commentsRes = client.GetComments(taskId);
-        if ((executor != nullptr && executor->IsStopped()) ||
+        if (executor.IsStopped() ||
             seq != commentFetchSeq->load(std::memory_order_acquire)) {
             co_return;
         }
@@ -147,14 +147,14 @@ CreateTaskBoardView(const State::AppState& state,
 
     auto updateTaskStatus =
         [dispatch, &client,
-         executor](std::int64_t taskId,
-                   TaskStatus targetStatus) -> Common::DetachedTask {
-        co_await Common::ResumeBackground(executor);
-        if (executor != nullptr && executor->IsStopped()) {
+         &executor](std::int64_t taskId,
+                    TaskStatus targetStatus) -> Common::DetachedTask {
+        co_await executor.Background();
+        if (executor.IsStopped()) {
             co_return;
         }
         auto res = client.UpdateTaskStatus(taskId, targetStatus);
-        if (executor != nullptr && executor->IsStopped()) {
+        if (executor.IsStopped()) {
             co_return;
         }
         if (res.HasValue()) {
@@ -191,7 +191,7 @@ CreateTaskBoardView(const State::AppState& state,
                                               : TaskStatus::ARCHIVE;
                 updateTaskStatus(taskId, targetStatus);
             },
-        .onAssignWorker = [&state, dispatch, &client, executor](
+        .onAssignWorker = [&state, dispatch, &client, &executor](
                               std::int64_t taskId) -> Common::DetachedTask {
             const auto userId = state.session.userId;
             if (userId == 0) {
@@ -201,12 +201,12 @@ CreateTaskBoardView(const State::AppState& state,
                 });
                 co_return;
             }
-            co_await Common::ResumeBackground(executor);
-            if (executor != nullptr && executor->IsStopped()) {
+            co_await executor.Background();
+            if (executor.IsStopped()) {
                 co_return;
             }
             auto res = client.AssignWorker(taskId, userId);
-            if (executor != nullptr && executor->IsStopped()) {
+            if (executor.IsStopped()) {
                 co_return;
             }
             if (res.HasValue()) {
@@ -223,14 +223,14 @@ CreateTaskBoardView(const State::AppState& state,
                 });
             }
         },
-        .onDeleteTask = [dispatch, &client, executor](
+        .onDeleteTask = [dispatch, &client, &executor](
                             std::int64_t taskId) -> Common::DetachedTask {
-            co_await Common::ResumeBackground(executor);
-            if (executor != nullptr && executor->IsStopped()) {
+            co_await executor.Background();
+            if (executor.IsStopped()) {
                 co_return;
             }
             auto res = client.DeleteTask(taskId);
-            if (executor != nullptr && executor->IsStopped()) {
+            if (executor.IsStopped()) {
                 co_return;
             }
             if (res.HasValue()) {
@@ -251,20 +251,20 @@ CreateTaskBoardView(const State::AppState& state,
         Components::CreateTaskDetailsPane(state, detailsCallbacks);
 
     Components::RemarksCallbacks remarksCallbacks{
-        .onAddComment = [&state, dispatch, &client, executor](
+        .onAddComment = [&state, dispatch, &client, &executor](
                             std::int64_t taskId,
                             std::string content) -> Common::DetachedTask {
             const auto authorId = state.session.userId > 0
                                       ? std::make_optional(state.session.userId)
                                       : std::nullopt;
-            co_await Common::ResumeBackground(executor);
-            if (executor != nullptr && executor->IsStopped()) {
+            co_await executor.Background();
+            if (executor.IsStopped()) {
                 co_return;
             }
             auto res = client.AddComment(
                 taskId, content, aquarium::api::CommentType::COMMENT_GENERAL,
                 authorId);
-            if (executor != nullptr && executor->IsStopped()) {
+            if (executor.IsStopped()) {
                 co_return;
             }
             if (res.HasValue()) {

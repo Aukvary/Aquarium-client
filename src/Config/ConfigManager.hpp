@@ -63,8 +63,10 @@ public:
     explicit ConfigManager(
         std::filesystem::path configPath = GetDefaultConfigPath());
 
-    [[nodiscard]] static std::filesystem::path GetDefaultConfigPath();
-    [[nodiscard]] static CliOverrides ParseCommandLine() {
+    [[nodiscard]]
+    static std::filesystem::path GetDefaultConfigPath();
+    [[nodiscard]]
+    static CliOverrides ParseCommandLine() {
         CliOverrides overrides;
         return overrides;
     }
@@ -111,18 +113,24 @@ public:
             Save();
     }
 
-    [[nodiscard]] const ClientConfig& GetConfig() const noexcept;
-    [[nodiscard]] ClientConfig& GetMutableConfig() noexcept;
+    [[nodiscard]]
+    const ClientConfig& GetConfig() const noexcept;
+    [[nodiscard]]
+    ClientConfig& GetMutableConfig() noexcept;
 
-    [[nodiscard]] std::string GetActiveServer() const;
-    [[nodiscard]] std::string GetActiveToken() const;
-    [[nodiscard]] std::optional<ServerEntry> GetActiveSession() const;
+    [[nodiscard]]
+    std::string GetActiveServer() const;
+    [[nodiscard]]
+    std::string GetActiveToken() const;
+    [[nodiscard]]
+    std::optional<ServerEntry> GetActiveSession() const;
 
     bool UpdateActiveSession(std::int64_t userId,
                              std::string userName,
                              std::string token);
 
-    [[nodiscard]] std::vector<SavedProject> GetSavedProjects() const;
+    [[nodiscard]]
+    std::vector<SavedProject> GetSavedProjects() const;
     bool SaveProjectSession(const std::string& server,
                             std::int64_t userId,
                             std::string userName,
@@ -130,7 +138,8 @@ public:
     bool SwitchActiveProject(const std::string& server);
     bool RemoveProject(const std::string& server);
 
-    [[nodiscard]] const std::filesystem::path& GetConfigPath() const noexcept;
+    [[nodiscard]]
+    const std::filesystem::path& GetConfigPath() const noexcept;
 };
 
 } // namespace Aquarium::Config

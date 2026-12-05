@@ -23,7 +23,8 @@ enum class AppErrorCode : std::uint8_t {
     INTERNAL_ERROR,
 };
 
-[[nodiscard]] constexpr std::string_view ErrorCodeToString(AppErrorCode code) {
+[[nodiscard]]
+constexpr std::string_view ErrorCodeToString(AppErrorCode code) {
     switch (code) {
     case AppErrorCode::OK:
         return "OK";
@@ -48,27 +49,33 @@ struct AppError {
     std::string message;
     std::string details;
 
-    [[nodiscard]] bool IsOk() const noexcept {
+    [[nodiscard]]
+    bool IsOk() const noexcept {
         return code == AppErrorCode::OK;
     }
 
-    [[nodiscard]] bool IsAuthError() const noexcept {
+    [[nodiscard]]
+    bool IsAuthError() const noexcept {
         return code == AppErrorCode::UNAUTHENTICATED;
     }
 
-    [[nodiscard]] bool IsPermissionDenied() const noexcept {
+    [[nodiscard]]
+    bool IsPermissionDenied() const noexcept {
         return code == AppErrorCode::PERMISSION_DENIED;
     }
 
-    [[nodiscard]] bool IsNotFound() const noexcept {
+    [[nodiscard]]
+    bool IsNotFound() const noexcept {
         return code == AppErrorCode::NOT_FOUND;
     }
 
-    [[nodiscard]] bool IsUnavailable() const noexcept {
+    [[nodiscard]]
+    bool IsUnavailable() const noexcept {
         return code == AppErrorCode::UNAVAILABLE;
     }
 
-    [[nodiscard]] std::string ToString() const {
+    [[nodiscard]]
+    std::string ToString() const {
         if (IsOk()) {
             return "OK";
         }
@@ -92,27 +99,33 @@ public:
     explicit Result(T value) : _data(std::move(value)) {}
     explicit Result(AppError error) : _data(std::move(error)) {}
 
-    [[nodiscard]] bool HasValue() const noexcept {
+    [[nodiscard]]
+    bool HasValue() const noexcept {
         return std::holds_alternative<T>(_data);
     }
 
-    [[nodiscard]] explicit operator bool() const noexcept {
+    [[nodiscard]]
+    explicit operator bool() const noexcept {
         return HasValue();
     }
 
-    [[nodiscard]] const T& Value() const {
+    [[nodiscard]]
+    const T& Value() const {
         return std::get<T>(_data);
     }
 
-    [[nodiscard]] T& Value() {
+    [[nodiscard]]
+    T& Value() {
         return std::get<T>(_data);
     }
 
-    [[nodiscard]] const AppError& Error() const {
+    [[nodiscard]]
+    const AppError& Error() const {
         return std::get<AppError>(_data);
     }
 
-    [[nodiscard]] T ValueOr(T fallback) const {
+    [[nodiscard]]
+    T ValueOr(T fallback) const {
         if (HasValue()) {
             return Value();
         }
@@ -129,15 +142,18 @@ public:
     Result() : _error(AppError{}) {}
     explicit Result(AppError error) : _error(std::move(error)) {}
 
-    [[nodiscard]] bool HasValue() const noexcept {
+    [[nodiscard]]
+    bool HasValue() const noexcept {
         return _error.IsOk();
     }
 
-    [[nodiscard]] explicit operator bool() const noexcept {
+    [[nodiscard]]
+    explicit operator bool() const noexcept {
         return HasValue();
     }
 
-    [[nodiscard]] const AppError& Error() const noexcept {
+    [[nodiscard]]
+    const AppError& Error() const noexcept {
         return _error;
     }
 };
@@ -159,7 +175,8 @@ private:
 
         auto final_suspend() noexcept {
             struct FinalAwaiter {
-                [[nodiscard]] bool await_ready() const noexcept {
+                [[nodiscard]]
+                bool await_ready() const noexcept {
                     return false;
                 }
 
@@ -192,6 +209,7 @@ public:
     explicit Task(std::coroutine_handle<Promise> h) noexcept : _handle(h) {}
     Task(Task&& other) noexcept
         : _handle(std::exchange(other._handle, nullptr)) {}
+
     ~Task() {
         if (_handle) {
             _handle.destroy();
@@ -202,8 +220,9 @@ public:
     Task& operator=(const Task&) = delete;
     Task& operator=(Task&&) = delete;
 
-    [[nodiscard]] bool await_ready() const noexcept {
-        return false;
+    [[nodiscard]]
+    bool await_ready() const noexcept {
+        return _handle.done();
     }
 
     std::coroutine_handle<>
@@ -216,7 +235,8 @@ public:
         return std::move(*_handle.promise().value);
     }
 
-    [[nodiscard]] T Get() {
+    [[nodiscard]]
+    T Get() {
         if (!_handle.done()) {
             _handle.resume();
         }

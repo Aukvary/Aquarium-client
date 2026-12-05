@@ -66,13 +66,11 @@ Component CreateTaskDetailsPane(const State::AppState& state,
                    border;
         }
 
-        // Author name
         auto author = state.FindUser(task->authorid());
         std::string authorName =
             author != nullptr ? author->name()
                               : "User #" + std::to_string(task->authorid());
 
-        // Workers names
         std::string workersStr;
         if (task->workerids_size() == 0) {
             workersStr = "None";
@@ -90,7 +88,6 @@ Component CreateTaskDetailsPane(const State::AppState& state,
             }
         }
 
-        // Checker name
         std::string checkerStr = "None";
         if (task->has_checkerid()) {
             auto checker = state.FindUser(task->checkerid());
@@ -99,7 +96,6 @@ Component CreateTaskDetailsPane(const State::AppState& state,
                              : "User #" + std::to_string(task->checkerid());
         }
 
-        // Dates
         std::string createdStr = Common::FormatTimestamp(task->createdat());
         std::string dueStr = task->has_duedate()
                                  ? Common::FormatTimestamp(task->duedate())

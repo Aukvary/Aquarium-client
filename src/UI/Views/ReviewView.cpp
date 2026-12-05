@@ -64,10 +64,10 @@ struct ReviewFormState {
 Component CreateReviewView(const State::AppState& state,
                            std::function<void(const State::Action&)> dispatch,
                            Grpc::BackendClient& client,
-                           Common::CoroutineExecutor* executor) {
+                           Common::CoroutineExecutor<2>& executor) {
     auto commentFetchSeq = std::make_shared<std::atomic<std::uint64_t>>(0);
     auto selectTaskAndFetchComments =
-        [dispatch, &client, executor,
+        [dispatch, &client, &executor,
          commentFetchSeq](std::int64_t taskId) -> Common::DetachedTask {
         dispatch(State::SelectTaskAction{taskId});
         if (!client.HasChannel()) {
@@ -76,13 +76,13 @@ Component CreateReviewView(const State::AppState& state,
         const auto seq =
             commentFetchSeq->fetch_add(1, std::memory_order_acq_rel) + 1;
         dispatch(State::SetLoadingCommentsAction{true});
-        co_await Common::ResumeBackground(executor);
-        if ((executor != nullptr && executor->IsStopped()) ||
+        co_await executor.Background();
+        if (executor.IsStopped() ||
             seq != commentFetchSeq->load(std::memory_order_acquire)) {
             co_return;
         }
         auto commentsRes = client.GetComments(taskId);
-        if ((executor != nullptr && executor->IsStopped()) ||
+        if (executor.IsStopped() ||
             seq != commentFetchSeq->load(std::memory_order_acquire)) {
             co_return;
         }
@@ -107,18 +107,18 @@ Component CreateReviewView(const State::AppState& state,
 
     auto btnApprove = Button(
         "✓ Approve & Verify",
-        [&state, dispatch, &client, executor]() -> Common::DetachedTask {
+        [&state, dispatch, &client, &executor]() -> Common::DetachedTask {
             auto task = state.GetSelectedTask();
             if (task == nullptr) {
                 co_return;
             }
             const auto taskId = task->id();
-            co_await Common::ResumeBackground(executor);
-            if (executor != nullptr && executor->IsStopped()) {
+            co_await executor.Background();
+            if (executor.IsStopped()) {
                 co_return;
             }
             auto res = client.UpdateTaskStatus(taskId, TaskStatus::VERIFIED);
-            if (executor != nullptr && executor->IsStopped()) {
+            if (executor.IsStopped()) {
                 co_return;
             }
             if (res.HasValue()) {
@@ -142,7 +142,7 @@ Component CreateReviewView(const State::AppState& state,
 
     auto btnReject = Button(
         "✗ Reject with Reason",
-        [&state, dispatch, &client, executor,
+        [&state, dispatch, &client, &executor,
          formState]() -> Common::DetachedTask {
             auto task = state.GetSelectedTask();
             if (task == nullptr) {
@@ -159,13 +159,13 @@ Component CreateReviewView(const State::AppState& state,
             formState->reasonError.clear();
             const auto taskId = task->id();
             std::string reason = formState->revisionReason;
-            co_await Common::ResumeBackground(executor);
-            if (executor != nullptr && executor->IsStopped()) {
+            co_await executor.Background();
+            if (executor.IsStopped()) {
                 co_return;
             }
             auto res = client.RejectTask(taskId, reason);
-            co_await Common::ResumeUi(executor);
-            if (executor != nullptr && executor->IsStopped()) {
+            co_await executor.Ui();
+            if (executor.IsStopped()) {
                 co_return;
             }
             if (res.HasValue()) {
@@ -188,43 +188,39 @@ Component CreateReviewView(const State::AppState& state,
         },
         ButtonOption::Simple());
 
-    // Remarks pane for comment history & discussion
     Components::RemarksCallbacks remarksCallbacks{
-        .onAddComment =
-            [&state, dispatch, &client, executor](
-                std::int64_t taskId,
-                std::string content) -> Common::DetachedTask {
-                const auto authorId =
-                    state.session.userId > 0
-                        ? std::make_optional(state.session.userId)
-                        : std::nullopt;
-                co_await Common::ResumeBackground(executor);
-                if (executor != nullptr && executor->IsStopped()) {
-                    co_return;
-                }
-                auto res = client.AddComment(
-                    taskId, content,
-                    aquarium::api::CommentType::COMMENT_GENERAL, authorId);
-                if (executor != nullptr && executor->IsStopped()) {
-                    co_return;
-                }
-                if (res.HasValue()) {
-                    dispatch(State::CommentAddedAction{res.Value()});
-                    dispatch(State::ShowToastAction{
-                        .message = "Remark posted.",
-                        .severity = State::ToastSeverity::Success,
-                    });
-                } else {
-                    dispatch(State::ShowToastAction{
-                        .message = res.Error().message,
-                        .severity = State::ToastSeverity::Error,
-                    });
-                }
-            },
+        .onAddComment = [&state, dispatch, &client, &executor](
+                            std::int64_t taskId,
+                            std::string content) -> Common::DetachedTask {
+            const auto authorId = state.session.userId > 0
+                                      ? std::make_optional(state.session.userId)
+                                      : std::nullopt;
+            co_await executor.Background();
+            if (executor.IsStopped()) {
+                co_return;
+            }
+            auto res = client.AddComment(
+                taskId, content, aquarium::api::CommentType::COMMENT_GENERAL,
+                authorId);
+            if (executor.IsStopped()) {
+                co_return;
+            }
+            if (res.HasValue()) {
+                dispatch(State::CommentAddedAction{res.Value()});
+                dispatch(State::ShowToastAction{
+                    .message = "Remark posted.",
+                    .severity = State::ToastSeverity::Success,
+                });
+            } else {
+                dispatch(State::ShowToastAction{
+                    .message = res.Error().message,
+                    .severity = State::ToastSeverity::Error,
+                });
+            }
+        },
     };
     auto remarksPane = Components::CreateRemarksPane(state, remarksCallbacks);
 
-    // Actions container
     auto reviewActionsContainer = Container::Vertical({
         btnApprove,
         reasonInput,
@@ -262,7 +258,6 @@ Component CreateReviewView(const State::AppState& state,
             return vbox(std::move(rows)) | border;
         });
 
-    // Right column combining Review Actions and RemarksPane
     auto rightContainer = Container::Vertical({
         reviewActionsRenderer,
         remarksPane,
@@ -277,7 +272,6 @@ Component CreateReviewView(const State::AppState& state,
             });
         });
 
-    // Left Column: Review Task List
     auto btnScopeToggle = CreateTaskScopeToggleButton(state, dispatch);
     auto leftContainer = Container::Vertical({btnScopeToggle});
     auto leftRenderer = Renderer(leftContainer, [&state, btnScopeToggle] {
@@ -344,20 +338,16 @@ Component CreateReviewView(const State::AppState& state,
 
     return CatchEvent(fullLayout, [&state, dispatch, rightRenderer,
                                    selectTaskAndFetchComments](Event event) {
-        // If typing in revision reason or remarks pane, do not intercept
-        // hotkeys
         if (rightRenderer->Focused()) {
             return false;
         }
 
-        // Hotkey 'm': toggle between my review tasks (checker) and all tasks
         if (event == Event::Character('m')) {
             dispatch(State::ToggleOnlyMyTasksAction{});
             return true;
         }
 
         auto currentReviewTasks = GetReviewTasks(state);
-        // Navigation: 'j' or Down key: select next review task
         if (event == Event::Character('j') || event == Event::ArrowDown) {
             if (!currentReviewTasks.empty()) {
                 int currentIndex = -1;
@@ -376,7 +366,6 @@ Component CreateReviewView(const State::AppState& state,
             }
         }
 
-        // Navigation: 'k' or Up key: select prev review task
         if (event == Event::Character('k') || event == Event::ArrowUp) {
             if (!currentReviewTasks.empty()) {
                 int currentIndex = 0;

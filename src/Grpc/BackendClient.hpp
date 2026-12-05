@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <grpcpp/client_context.h>
 #include <grpcpp/grpcpp.h>
 #include <memory>
 #include <mutex>
@@ -45,12 +46,12 @@ private:
 
     void InitStubs(std::shared_ptr<grpc::ChannelInterface> channel);
     void InitStubsLocked(std::shared_ptr<grpc::ChannelInterface> channel);
-    [[nodiscard]] std::shared_ptr<aquarium::api::UtilsService::Stub>
-    GetUtilsStub() const;
-    [[nodiscard]] std::shared_ptr<aquarium::api::UserStoreService::Stub>
-    GetUserStub() const;
-    [[nodiscard]] std::shared_ptr<aquarium::api::TaskStoreService::Stub>
-    GetTaskStub() const;
+    [[nodiscard]]
+    std::shared_ptr<aquarium::api::UtilsService::Stub> GetUtilsStub() const;
+    [[nodiscard]]
+    std::shared_ptr<aquarium::api::UserStoreService::Stub> GetUserStub() const;
+    [[nodiscard]]
+    std::shared_ptr<aquarium::api::TaskStoreService::Stub> GetTaskStub() const;
 
 public:
     explicit BackendClient(std::string_view targetServer,
@@ -66,59 +67,80 @@ public:
     void SetAuthToken(const char* token);
     void SetAuthToken(std::string_view token);
     void SetAuthToken(std::string&& token);
-    [[nodiscard]] std::string GetAuthToken() const;
+    [[nodiscard]]
+    std::string GetAuthToken() const;
     void SetTargetServer(const char* targetServer);
     void SetTargetServer(std::string_view targetServer);
     void SetTargetServer(std::string&& targetServer);
-    [[nodiscard]] std::string GetTargetServer() const;
-    [[nodiscard]] bool HasChannel() const;
+    [[nodiscard]]
+    std::string GetTargetServer() const;
+    [[nodiscard]]
+    bool HasChannel() const;
 
-    [[nodiscard]] std::unique_ptr<grpc::ClientContext> CreateContext(
+    void CreateContext(
+        grpc::ClientContext& context,
         std::chrono::milliseconds timeout = std::chrono::milliseconds(5000),
         const std::string& customInviteKey = "") const;
 
-    [[nodiscard]] std::unique_ptr<grpc::ClientContext>
-    CreateStreamContext() const;
+    void CreateStreamContext(grpc::ClientContext& context) const;
 
-    [[nodiscard]] Result<aquarium::api::HealthResponse>
+    [[nodiscard]]
+    Result<aquarium::api::HealthResponse>
     Health(std::chrono::milliseconds timeout = std::chrono::milliseconds(3000));
 
-    [[nodiscard]] Task<Result<std::vector<aquarium::api::User>>> GetAllUsers();
-    [[nodiscard]] Result<aquarium::api::User> GetUser(std::int64_t userId);
-    [[nodiscard]] Result<aquarium::api::User>
-    AddUser(const std::string& name, const std::string& inviteKey);
-    [[nodiscard]] Result<aquarium::api::User>
-    UpdateUser(std::int64_t userId, const std::string& newName);
-    [[nodiscard]] Result<bool> DeleteUser(std::int64_t userId);
+    [[nodiscard]]
+    Task<Result<std::vector<aquarium::api::User>>> GetAllUsers();
+    [[nodiscard]]
+    Result<aquarium::api::User> GetUser(std::int64_t userId);
+    [[nodiscard]]
+    Result<aquarium::api::User> AddUser(const std::string& name,
+                                        const std::string& inviteKey);
+    [[nodiscard]]
+    Result<aquarium::api::User> UpdateUser(std::int64_t userId,
+                                           const std::string& newName);
+    [[nodiscard]]
+    Result<bool> DeleteUser(std::int64_t userId);
 
-    [[nodiscard]] Result<aquarium::api::GetTasksResponse>
+    [[nodiscard]]
+    Result<aquarium::api::GetTasksResponse>
     GetTasks(const GetTasksFilter& filter = {});
-    [[nodiscard]] Result<aquarium::api::Task> GetTask(std::int64_t taskId);
-    [[nodiscard]] Result<aquarium::api::Task>
+    [[nodiscard]]
+    Result<aquarium::api::Task> GetTask(std::int64_t taskId);
+    [[nodiscard]]
+    Result<aquarium::api::Task>
     CreateTask(const aquarium::api::CreateTaskRequest& request);
-    [[nodiscard]] Result<aquarium::api::Task>
+    [[nodiscard]]
+    Result<aquarium::api::Task>
     UpdateTask(const aquarium::api::UpdateTaskRequest& request);
-    [[nodiscard]] Result<aquarium::api::Task>
+    [[nodiscard]]
+    Result<aquarium::api::Task>
     UpdateTaskStatus(std::int64_t taskId, aquarium::api::TaskStatus status);
-    [[nodiscard]] Result<aquarium::api::Task>
-    AssignWorker(std::int64_t taskId, std::int64_t workerId);
-    [[nodiscard]] Result<aquarium::api::Task>
-    RemoveWorker(std::int64_t taskId, std::int64_t workerId);
-    [[nodiscard]] Result<bool> DeleteTask(std::int64_t taskId);
+    [[nodiscard]]
+    Result<aquarium::api::Task> AssignWorker(std::int64_t taskId,
+                                             std::int64_t workerId);
+    [[nodiscard]]
+    Result<aquarium::api::Task> RemoveWorker(std::int64_t taskId,
+                                             std::int64_t workerId);
+    [[nodiscard]]
+    Result<bool> DeleteTask(std::int64_t taskId);
 
-    [[nodiscard]] Result<std::vector<aquarium::api::Comment>>
+    [[nodiscard]]
+    Result<std::vector<aquarium::api::Comment>>
     GetComments(std::int64_t taskId);
-    [[nodiscard]] Result<aquarium::api::Comment>
+    [[nodiscard]]
+    Result<aquarium::api::Comment>
     AddComment(std::int64_t taskId,
                const std::string& content,
                aquarium::api::CommentType type =
                    aquarium::api::CommentType::COMMENT_GENERAL,
                std::optional<std::int64_t> authorId = std::nullopt);
-    [[nodiscard]] Result<aquarium::api::RejectTaskResponse>
+    [[nodiscard]]
+    Result<aquarium::api::RejectTaskResponse>
     RejectTask(std::int64_t taskId, const std::string& reason);
 
-    [[nodiscard]] std::unique_ptr<grpc::ClientReader<aquarium::api::TaskEvent>>
-    SubscribeEvents(grpc::ClientContext* context);
+    [[nodiscard]]
+    std::unique_ptr<grpc::ClientReader<aquarium::api::TaskEvent>>
+    SubscribeEvents(grpc::ClientContext& context);
 };
 
 } // namespace Aquarium::Grpc

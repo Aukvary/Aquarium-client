@@ -56,39 +56,37 @@ void EventSubscriber::RunLoop(std::stop_token stopToken) {
     bool isInitial = true;
 
     while (!stopToken.stop_requested()) {
-        std::unique_ptr<grpc::ClientContext> context;
-        context = _client.CreateStreamContext();
+        grpc::ClientContext context;
+        _client.CreateStreamContext(context);
 
-        if (context) {
-            {
-                std::scoped_lock lock(_mutex);
-                if (stopToken.stop_requested()) {
-                    break;
-                }
-                _activeContext = context.get();
+        {
+            std::scoped_lock lock(_mutex);
+            if (stopToken.stop_requested()) {
+                break;
             }
+            _activeContext = &context;
+        }
 
-            auto reader = _client.SubscribeEvents(context.get());
-            if (reader) {
-                if (!isInitial && _reconnectCallback) {
-                    _reconnectCallback();
-                }
-                isInitial = false;
-
-                aquarium::api::TaskEvent event;
-                while (!stopToken.stop_requested() && reader->Read(&event)) {
-                    backoff = std::chrono::milliseconds(1000);
-                    if (_eventCallback) {
-                        _eventCallback(event);
-                    }
-                }
-                reader->Finish();
+        auto reader = _client.SubscribeEvents(context);
+        if (reader) {
+            if (!isInitial && _reconnectCallback) {
+                _reconnectCallback();
             }
+            isInitial = false;
 
-            {
-                std::scoped_lock lock(_mutex);
-                _activeContext = nullptr;
+            aquarium::api::TaskEvent event;
+            while (!stopToken.stop_requested() && reader->Read(&event)) {
+                backoff = std::chrono::milliseconds(1000);
+                if (_eventCallback) {
+                    _eventCallback(event);
+                }
             }
+            reader->Finish();
+        }
+
+        {
+            std::scoped_lock lock(_mutex);
+            _activeContext = nullptr;
         }
 
         if (stopToken.stop_requested()) {

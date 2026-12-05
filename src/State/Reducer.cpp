@@ -102,8 +102,7 @@ const aquarium::api::User* AppState::FindUser(std::int64_t id) const {
     return nullptr;
 }
 
-bool AppState::IsTaskAssignedAsWorker(
-    const aquarium::api::Task& task) const {
+bool AppState::IsTaskAssignedAsWorker(const aquarium::api::Task& task) const {
     if (session.userId <= 0) {
         return false;
     }
@@ -115,8 +114,7 @@ bool AppState::IsTaskAssignedAsWorker(
     return false;
 }
 
-bool AppState::IsTaskAssignedAsChecker(
-    const aquarium::api::Task& task) const {
+bool AppState::IsTaskAssignedAsChecker(const aquarium::api::Task& task) const {
     return session.userId > 0 && task.has_checkerid() &&
            task.checkerid() == session.userId;
 }

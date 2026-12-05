@@ -1,8 +1,13 @@
 #include "./BackendClient.hpp"
 
+#include <grpcpp/client_context.h>
+#include <grpcpp/server_context.h>
+#include <memory>
 #include <mutex>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace Aquarium::Grpc {
 
@@ -175,48 +180,47 @@ bool BackendClient::HasChannel() const {
     return _channel != nullptr;
 }
 
-std::unique_ptr<grpc::ClientContext>
-BackendClient::CreateContext(std::chrono::milliseconds timeout,
-                             const std::string& customInviteKey) const {
+void BackendClient::CreateContext(grpc::ClientContext& context,
+                                  std::chrono::milliseconds timeout,
+                                  const std::string& customInviteKey) const {
     std::string token;
     {
         std::scoped_lock lock(_mutex);
         token = _authToken;
     }
 
-    auto context = std::make_unique<grpc::ClientContext>();
     if (timeout > std::chrono::milliseconds::zero()) {
         auto deadline = std::chrono::system_clock::now() + timeout;
-        context->set_deadline(deadline);
+        context.set_deadline(deadline);
     }
 
     if (!token.empty()) {
-        context->AddMetadata("authorization", "Bearer " + token);
+        context.AddMetadata("authorization", "Bearer " + token);
     }
     if (!customInviteKey.empty()) {
-        context->AddMetadata("invite-key", "Invite " + customInviteKey);
+        context.AddMetadata("invite-key", "Invite " + customInviteKey);
     }
-
-    return context;
 }
 
-std::unique_ptr<grpc::ClientContext>
-BackendClient::CreateStreamContext() const {
-    return CreateContext(std::chrono::milliseconds::zero());
+void BackendClient::CreateStreamContext(grpc::ClientContext& context) const {
+    return CreateContext(context, std::chrono::milliseconds::zero());
 }
 
 Result<aquarium::api::HealthResponse>
 BackendClient::Health(std::chrono::milliseconds timeout) {
     auto stub = GetUtilsStub();
     if (!stub) {
-        return Result<aquarium::api::HealthResponse>(AppError{
-            AppErrorCode::UNAVAILABLE, "Offline or client missing.", ""});
+        return Result<aquarium::api::HealthResponse>(
+            AppError{.code = AppErrorCode::UNAVAILABLE,
+                     .message = "Offline or client missing.",
+                     .details = ""});
     }
-    auto context = CreateContext(timeout);
+    grpc::ClientContext context;
+    CreateContext(context, timeout);
     aquarium::api::HealthRequest request;
     aquarium::api::HealthResponse response;
 
-    grpc::Status status = stub->Health(context.get(), request, &response);
+    grpc::Status status = stub->Health(&context, request, &response);
     if (!status.ok()) {
         return Result<aquarium::api::HealthResponse>(MapGrpcStatus(status));
     }
@@ -226,14 +230,17 @@ BackendClient::Health(std::chrono::milliseconds timeout) {
 Task<Result<std::vector<aquarium::api::User>>> BackendClient::GetAllUsers() {
     auto stub = GetUserStub();
     if (!stub) {
-        co_return Result<std::vector<aquarium::api::User>>(AppError{
-            AppErrorCode::UNAVAILABLE, "Offline or client missing.", ""});
+        co_return Result<std::vector<aquarium::api::User>>(
+            AppError{.code = AppErrorCode::UNAVAILABLE,
+                     .message = "Offline or client missing.",
+                     .details = ""});
     }
-    auto context = CreateContext();
+    grpc::ClientContext context;
+    CreateContext(context);
     aquarium::api::GetAllUsersRequest request;
     aquarium::api::GetAllUsersResponse response;
 
-    grpc::Status status = stub->GetAll(context.get(), request, &response);
+    grpc::Status status = stub->GetAll(&context, request, &response);
     if (!status.ok()) {
         co_return Result<std::vector<aquarium::api::User>>(
             MapGrpcStatus(status));
@@ -252,12 +259,13 @@ Result<aquarium::api::User> BackendClient::GetUser(std::int64_t userId) {
     if (!stub) {
         return Result<aquarium::api::User>(OfflineError());
     }
-    auto context = CreateContext();
+    grpc::ClientContext context;
+    CreateContext(context);
     aquarium::api::GetUserRequest request;
     request.set_id(userId);
     aquarium::api::GetUserResponse response;
 
-    grpc::Status status = stub->GetUser(context.get(), request, &response);
+    grpc::Status status = stub->GetUser(&context, request, &response);
     if (!status.ok()) {
         return Result<aquarium::api::User>(MapGrpcStatus(status));
     }
@@ -270,13 +278,14 @@ BackendClient::AddUser(const std::string& name, const std::string& inviteKey) {
     if (!stub) {
         return Result<aquarium::api::User>(OfflineError());
     }
-    auto context = CreateContext(std::chrono::milliseconds(5000), inviteKey);
+    grpc::ClientContext context;
+    CreateContext(context, std::chrono::milliseconds(5000), inviteKey);
     aquarium::api::AddUserRequest request;
     request.set_name(name);
     request.set_invite_key(inviteKey);
     aquarium::api::AddUserResponse response;
 
-    grpc::Status status = stub->AddUser(context.get(), request, &response);
+    grpc::Status status = stub->AddUser(&context, request, &response);
     if (!status.ok()) {
         return Result<aquarium::api::User>(MapGrpcStatus(status));
     }
@@ -289,13 +298,14 @@ BackendClient::UpdateUser(std::int64_t userId, const std::string& newName) {
     if (!stub) {
         return Result<aquarium::api::User>(OfflineError());
     }
-    auto context = CreateContext();
+    grpc::ClientContext context;
+    CreateContext(context);
     aquarium::api::UpdateUserRequest request;
     request.set_id(userId);
     request.set_newname(newName);
     aquarium::api::UpdateUserResponse response;
 
-    grpc::Status status = stub->UpdateUser(context.get(), request, &response);
+    grpc::Status status = stub->UpdateUser(&context, request, &response);
     if (!status.ok()) {
         return Result<aquarium::api::User>(MapGrpcStatus(status));
     }
@@ -307,12 +317,13 @@ Result<bool> BackendClient::DeleteUser(std::int64_t userId) {
     if (!stub) {
         return Result<bool>(OfflineError());
     }
-    auto context = CreateContext();
+    grpc::ClientContext context;
+    CreateContext(context);
     aquarium::api::DeleteUserRequest request;
     request.set_id(userId);
     aquarium::api::DeleteUserResponse response;
 
-    grpc::Status status = stub->DeleteUser(context.get(), request, &response);
+    grpc::Status status = stub->DeleteUser(&context, request, &response);
     if (!status.ok()) {
         return Result<bool>(MapGrpcStatus(status));
     }
@@ -325,7 +336,8 @@ BackendClient::GetTasks(const GetTasksFilter& filter) {
     if (!stub) {
         return Result<aquarium::api::GetTasksResponse>(OfflineError());
     }
-    auto context = CreateContext();
+    grpc::ClientContext context;
+    CreateContext(context);
     aquarium::api::GetTasksRequest request;
     if (filter.status.has_value()) {
         request.set_status(*filter.status);
@@ -340,7 +352,7 @@ BackendClient::GetTasks(const GetTasksFilter& filter) {
     request.set_offset(filter.offset);
 
     aquarium::api::GetTasksResponse response;
-    grpc::Status status = stub->GetTasks(context.get(), request, &response);
+    grpc::Status status = stub->GetTasks(&context, request, &response);
     if (!status.ok()) {
         return Result<aquarium::api::GetTasksResponse>(MapGrpcStatus(status));
     }
@@ -352,12 +364,13 @@ Result<aquarium::api::Task> BackendClient::GetTask(std::int64_t taskId) {
     if (!stub) {
         return Result<aquarium::api::Task>(OfflineError());
     }
-    auto context = CreateContext();
+    grpc::ClientContext context;
+    CreateContext(context);
     aquarium::api::GetTaskRequest request;
     request.set_id(taskId);
     aquarium::api::GetTaskResponse response;
 
-    grpc::Status status = stub->GetTask(context.get(), request, &response);
+    grpc::Status status = stub->GetTask(&context, request, &response);
     if (!status.ok()) {
         return Result<aquarium::api::Task>(MapGrpcStatus(status));
     }
@@ -368,13 +381,16 @@ Result<aquarium::api::Task>
 BackendClient::CreateTask(const aquarium::api::CreateTaskRequest& request) {
     auto stub = GetTaskStub();
     if (!stub) {
-        return Result<aquarium::api::Task>(AppError{
-            AppErrorCode::UNAVAILABLE, "Offline or client missing.", ""});
+        return Result<aquarium::api::Task>(
+            AppError{.code = AppErrorCode::UNAVAILABLE,
+                     .message = "Offline or client missing.",
+                     .details = ""});
     }
-    auto context = CreateContext();
+    grpc::ClientContext context;
+    CreateContext(context);
     aquarium::api::CreateTaskResponse response;
 
-    grpc::Status status = stub->CreateTask(context.get(), request, &response);
+    grpc::Status status = stub->CreateTask(&context, request, &response);
     if (!status.ok()) {
         return Result<aquarium::api::Task>(MapGrpcStatus(status));
     }
@@ -387,10 +403,11 @@ BackendClient::UpdateTask(const aquarium::api::UpdateTaskRequest& request) {
     if (!stub) {
         return Result<aquarium::api::Task>(OfflineError());
     }
-    auto context = CreateContext();
+    grpc::ClientContext context;
+    CreateContext(context);
     aquarium::api::UpdateTaskResponse response;
 
-    grpc::Status status = stub->UpdateTask(context.get(), request, &response);
+    grpc::Status status = stub->UpdateTask(&context, request, &response);
     if (!status.ok()) {
         return Result<aquarium::api::Task>(MapGrpcStatus(status));
     }
@@ -404,14 +421,14 @@ BackendClient::UpdateTaskStatus(std::int64_t taskId,
     if (!stub) {
         return Result<aquarium::api::Task>(OfflineError());
     }
-    auto context = CreateContext();
+    grpc::ClientContext context;
+    CreateContext(context);
     aquarium::api::UpdateTaskStatusRequest request;
     request.set_id(taskId);
     request.set_status(newStatus);
     aquarium::api::UpdateTaskStatusResponse response;
 
-    grpc::Status status =
-        stub->UpdateTaskStatus(context.get(), request, &response);
+    grpc::Status status = stub->UpdateTaskStatus(&context, request, &response);
     if (!status.ok()) {
         return Result<aquarium::api::Task>(MapGrpcStatus(status));
     }
@@ -424,13 +441,14 @@ Result<aquarium::api::Task> BackendClient::AssignWorker(std::int64_t taskId,
     if (!stub) {
         return Result<aquarium::api::Task>(OfflineError());
     }
-    auto context = CreateContext();
+    grpc::ClientContext context;
+    CreateContext(context);
     aquarium::api::AssignWorkerRequest request;
     request.set_id(taskId);
     request.set_workerid(workerId);
     aquarium::api::AssignWorkerResponse response;
 
-    grpc::Status status = stub->AssignWorker(context.get(), request, &response);
+    grpc::Status status = stub->AssignWorker(&context, request, &response);
     if (!status.ok()) {
         return Result<aquarium::api::Task>(MapGrpcStatus(status));
     }
@@ -443,13 +461,14 @@ Result<aquarium::api::Task> BackendClient::RemoveWorker(std::int64_t taskId,
     if (!stub) {
         return Result<aquarium::api::Task>(OfflineError());
     }
-    auto context = CreateContext();
+    grpc::ClientContext context;
+    CreateContext(context);
     aquarium::api::RemoveWorkerRequest request;
     request.set_id(taskId);
     request.set_workerid(workerId);
     aquarium::api::RemoveWorkerResponse response;
 
-    grpc::Status status = stub->RemoveWorker(context.get(), request, &response);
+    grpc::Status status = stub->RemoveWorker(&context, request, &response);
     if (!status.ok()) {
         return Result<aquarium::api::Task>(MapGrpcStatus(status));
     }
@@ -461,12 +480,13 @@ Result<bool> BackendClient::DeleteTask(std::int64_t taskId) {
     if (!stub) {
         return Result<bool>(OfflineError());
     }
-    auto context = CreateContext();
+    grpc::ClientContext context;
+    CreateContext(context);
     aquarium::api::DeleteTaskRequest request;
     request.set_id(taskId);
     aquarium::api::DeleteTaskResponse response;
 
-    grpc::Status status = stub->DeleteTask(context.get(), request, &response);
+    grpc::Status status = stub->DeleteTask(&context, request, &response);
     if (!status.ok()) {
         return Result<bool>(MapGrpcStatus(status));
     }
@@ -479,12 +499,13 @@ BackendClient::GetComments(std::int64_t taskId) {
     if (!stub) {
         return Result<std::vector<aquarium::api::Comment>>(OfflineError());
     }
-    auto context = CreateContext();
+    grpc::ClientContext context;
+    CreateContext(context);
     aquarium::api::GetCommentsRequest request;
     request.set_taskid(taskId);
     aquarium::api::GetCommentsResponse response;
 
-    grpc::Status status = stub->GetComments(context.get(), request, &response);
+    grpc::Status status = stub->GetComments(&context, request, &response);
     if (!status.ok()) {
         return Result<std::vector<aquarium::api::Comment>>(
             MapGrpcStatus(status));
@@ -507,7 +528,8 @@ BackendClient::AddComment(std::int64_t taskId,
     if (!stub) {
         return Result<aquarium::api::Comment>(OfflineError());
     }
-    auto context = CreateContext();
+    grpc::ClientContext context;
+    CreateContext(context);
     aquarium::api::AddCommentRequest request;
     request.set_taskid(taskId);
     request.set_content(content);
@@ -517,26 +539,29 @@ BackendClient::AddComment(std::int64_t taskId,
     }
     aquarium::api::AddCommentResponse response;
 
-    grpc::Status status = stub->AddComment(context.get(), request, &response);
+    grpc::Status status = stub->AddComment(&context, request, &response);
     if (!status.ok()) {
         return Result<aquarium::api::Comment>(MapGrpcStatus(status));
     }
     return Result<aquarium::api::Comment>(response.comment());
 }
 
-Result<aquarium::api::RejectTaskResponse>
-BackendClient::RejectTask(std::int64_t taskId, const std::string& reason) {
+Result<aquarium::api::RejectTaskResponse> BackendClient::RejectTask(
+    std::int64_t taskId,
+    const std::string& reason) { // TODO: добавить std::string&&(для std::move)
+                                 // и std::string_view
     auto stub = GetTaskStub();
     if (!stub) {
         return Result<aquarium::api::RejectTaskResponse>(OfflineError());
     }
-    auto context = CreateContext();
+    grpc::ClientContext context;
+    CreateContext(context);
     aquarium::api::RejectTaskRequest request;
     request.set_taskid(taskId);
     request.set_reason(reason);
     aquarium::api::RejectTaskResponse response;
 
-    grpc::Status status = stub->RejectTask(context.get(), request, &response);
+    grpc::Status status = stub->RejectTask(&context, request, &response);
     if (!status.ok()) {
         return Result<aquarium::api::RejectTaskResponse>(MapGrpcStatus(status));
     }
@@ -544,13 +569,13 @@ BackendClient::RejectTask(std::int64_t taskId, const std::string& reason) {
 }
 
 std::unique_ptr<grpc::ClientReader<aquarium::api::TaskEvent>>
-BackendClient::SubscribeEvents(grpc::ClientContext* context) {
+BackendClient::SubscribeEvents(grpc::ClientContext& context) {
     auto stub = GetTaskStub();
     if (!stub) {
         return nullptr;
     }
     aquarium::api::SubscribeEventsRequest request;
-    return stub->SubscribeEvents(context, request);
+    return stub->SubscribeEvents(&context, request);
 }
 
 } // namespace Aquarium::Grpc

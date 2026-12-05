@@ -10,7 +10,6 @@
 #include <thread>
 
 namespace Aquarium::Grpc {
-
 class EventSubscriber {
 public:
     using EventCallback = std::function<void(const aquarium::api::TaskEvent&)>;
@@ -27,7 +26,8 @@ public:
     void Start();
     void Stop();
 
-    [[nodiscard]] bool IsRunning() const noexcept;
+    [[nodiscard]]
+    bool IsRunning() const noexcept;
 
 private:
     BackendClient& _client;

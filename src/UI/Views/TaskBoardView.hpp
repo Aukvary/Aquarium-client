@@ -14,6 +14,6 @@ ftxui::Component
 CreateTaskBoardView(const State::AppState& state,
                     const std::function<void(const State::Action&)>& dispatch,
                     Grpc::BackendClient& client,
-                    Common::CoroutineExecutor* executor = nullptr);
+                    Common::CoroutineExecutor<2>& executor);
 
 } // namespace Aquarium::UI::Views

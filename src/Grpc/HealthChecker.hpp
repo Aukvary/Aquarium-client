@@ -29,7 +29,8 @@ public:
     void Stop();
     void TriggerCheck();
 
-    [[nodiscard]] bool IsRunning() const noexcept;
+    [[nodiscard]]
+    bool IsRunning() const noexcept;
 
 private:
     BackendClient& _client;

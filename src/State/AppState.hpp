@@ -43,7 +43,8 @@ struct ToastMessage {
     ToastSeverity severity{ToastSeverity::Info};
     std::chrono::steady_clock::time_point expiryTime;
 
-    [[nodiscard]] bool IsExpired() const {
+    [[nodiscard]]
+    bool IsExpired() const {
         return std::chrono::steady_clock::now() >= expiryTime;
     }
 };
@@ -54,7 +55,8 @@ struct SessionState {
     std::string userName;
     std::string authToken;
 
-    [[nodiscard]] bool IsAuthenticated() const noexcept {
+    [[nodiscard]]
+    bool IsAuthenticated() const noexcept {
         return !authToken.empty();
     }
 };
@@ -82,14 +84,16 @@ struct AppState {
     bool isLoadingComments{false};
     bool isLoadingUsers{false};
 
-    [[nodiscard]] const aquarium::api::Task* GetSelectedTask() const;
-    [[nodiscard]] const aquarium::api::User* FindUser(std::int64_t id) const;
-    [[nodiscard]] bool
-    IsTaskAssignedAsWorker(const aquarium::api::Task& task) const;
-    [[nodiscard]] bool
-    IsTaskAssignedAsChecker(const aquarium::api::Task& task) const;
-    [[nodiscard]] std::vector<const aquarium::api::Task*>
-    GetFilteredTasks() const;
+    [[nodiscard]]
+    const aquarium::api::Task* GetSelectedTask() const;
+    [[nodiscard]]
+    const aquarium::api::User* FindUser(std::int64_t id) const;
+    [[nodiscard]]
+    bool IsTaskAssignedAsWorker(const aquarium::api::Task& task) const;
+    [[nodiscard]]
+    bool IsTaskAssignedAsChecker(const aquarium::api::Task& task) const;
+    [[nodiscard]]
+    std::vector<const aquarium::api::Task*> GetFilteredTasks() const;
 };
 
 } // namespace Aquarium::State

@@ -21,8 +21,8 @@ struct StatusBadge {
     ftxui::Color color;
 };
 
-[[nodiscard]] inline StatusBadge
-GetStatusBadge(aquarium::api::TaskStatus status) noexcept {
+[[nodiscard]]
+inline StatusBadge GetStatusBadge(aquarium::api::TaskStatus status) noexcept {
     switch (status) {
     case aquarium::api::TaskStatus::PLAN:
         return {.text = "PLAN",
@@ -94,13 +94,11 @@ inline ftxui::Component CreateTaskScopeToggleButton(
         dispatch(State::ToggleOnlyMyTasksAction{});
     };
     opt.transform = [&state](const ftxui::EntryState& s) {
-        const std::string_view label = state.filter.onlyMyTasks
-                                           ? "[Show: My Tasks]"
-                                           : "[Show: All Tasks]";
+        const std::string_view label =
+            state.filter.onlyMyTasks ? "[Show: My Tasks]" : "[Show: All Tasks]";
         auto elem = ftxui::text(std::string(label));
         if (state.filter.onlyMyTasks) {
-            elem =
-                elem | ftxui::color(ftxui::Color::YellowLight) | ftxui::bold;
+            elem = elem | ftxui::color(ftxui::Color::YellowLight) | ftxui::bold;
         } else {
             elem = elem | ftxui::color(ftxui::Color::CyanLight);
         }

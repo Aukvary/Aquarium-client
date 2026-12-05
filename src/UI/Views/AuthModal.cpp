@@ -1,4 +1,4 @@
-#include "AuthModal.hpp"
+#include "./AuthModal.hpp"
 
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/event.hpp>
