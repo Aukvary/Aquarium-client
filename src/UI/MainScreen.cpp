@@ -1,6 +1,7 @@
 #include "./MainScreen.hpp"
 
 #include "./NavigationSidebar.hpp"
+#include "Common/CoroutineExecutor.hpp"
 #include "Common/Types.hpp"
 #include "Components/StatusBar.hpp"
 #include "Grpc/HealthChecker.hpp"
@@ -95,7 +96,7 @@ MainScreen::MainScreen(Config::ConfigManager& configManager)
       _backendClient(configManager.GetActiveServer(),
                      configManager.GetActiveToken()),
       _screen(ScreenInteractive::Fullscreen()),
-      _executor([this](std::function<void()> fn) {
+      _executor([this](decltype(_executor)::UiFunc fn) {
           _screen.Post(std::move(fn));
           _screen.PostEvent(Event::Custom);
       }),

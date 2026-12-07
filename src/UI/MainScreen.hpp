@@ -18,11 +18,6 @@ namespace Aquarium::UI {
 
 class MainScreen {
 private:
-    [[nodiscard]]
-    ftxui::Component BuildLayout();
-    [[nodiscard]]
-    ftxui::Element RenderHeader() const;
-
     Config::ConfigManager& _configManager;
     Grpc::BackendClient _backendClient;
 
@@ -38,6 +33,10 @@ private:
     Grpc::HealthChecker _healthChecker;
     Grpc::EventSubscriber _eventSubscriber;
 
+    [[nodiscard]]
+    ftxui::Component BuildLayout();
+    [[nodiscard]]
+    ftxui::Element RenderHeader() const;
     void InitState();
     void HandleTaskEvent(const aquarium::api::TaskEvent& event);
     Common::DetachedTask FetchInitialData();

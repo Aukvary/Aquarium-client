@@ -18,7 +18,8 @@ template <std::size_t SIZE>
     requires(SIZE > 0)
 class CoroutineExecutor {
 public:
-    using UiPoster = std::function<void(std::function<void()>)>;
+    using UiFunc = std::function<void()>;
+    using UiPoster = std::function<void(UiFunc)>;
 
     explicit CoroutineExecutor(UiPoster uiPoster)
         : _uiPoster(std::move(uiPoster)) {
