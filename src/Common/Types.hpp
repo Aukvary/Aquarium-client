@@ -2,6 +2,7 @@
 
 #include <coroutine>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -104,8 +105,40 @@ public:
         return std::holds_alternative<T>(_data);
     }
 
-    [[nodiscard]]
-    explicit operator bool() const noexcept {
+    template <typename OkFn, typename ErrFn>
+        requires std::invocable<OkFn, T&> &&
+                 std::invocable<ErrFn, const AppError&> &&
+                 std::same_as<std::invoke_result_t<OkFn, T&>,
+                              std::invoke_result_t<ErrFn, const AppError&>>
+    constexpr decltype(auto) Match(OkFn&& okFn, ErrFn&& errFn) {
+        if (HasValue()) {
+            return std::invoke(std::forward<OkFn>(okFn), Value());
+        }
+
+        return std::invoke(std::forward<ErrFn>(errFn), Error());
+    }
+
+    template <typename Fn>
+        requires std::invocable<Fn, T&>
+    Result& OnValue(Fn&& fn) {
+        if (HasValue()) {
+            std::invoke(std::forward<Fn>(fn), Value());
+        }
+
+        return *this;
+    }
+
+    template <typename Fn>
+        requires std::invocable<Fn, const AppError&>
+    Result& OnError(Fn&& fn) {
+        if (!HasValue()) {
+            std::invoke(std::forward<Fn>(fn), Error());
+        }
+
+        return *this;
+    }
+
+    [[nodiscard]] explicit operator bool() const noexcept {
         return HasValue();
     }
 

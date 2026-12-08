@@ -1,13 +1,17 @@
 #include "./HealthChecker.hpp"
 
+#include <cassert>
 #include <utility>
+#include <UtilsService.pb.h>
 
 namespace Aquarium::Grpc {
 
 HealthChecker::HealthChecker(BackendClient& client,
                              std::chrono::milliseconds interval,
                              HealthCallback callback)
-    : _client(client), _interval(interval), _callback(std::move(callback)) {}
+    : _client(client), _interval(interval), _callback(std::move(callback)) {
+    assert(_callback && "Callback must not be null");
+}
 
 HealthChecker::~HealthChecker() {
     Stop();
@@ -52,10 +56,12 @@ bool HealthChecker::IsRunning() const noexcept {
 
 void HealthChecker::RunLoop(std::stop_token stopToken) {
     while (!stopToken.stop_requested()) {
-        if (_callback) {
-            auto result = _client.Health();
-            _callback(result);
-        }
+        _callback(_client.Health().Match(
+            [](aquarium::api::HealthResponse& response) {
+                return response.status() ==
+                       aquarium::api::HealthResponse::SERVING;
+            },
+            [](const auto&) { return false; }));
 
         std::unique_lock lock(_mutex);
         _cv.wait_for(lock, stopToken, _interval, [this, &stopToken] {

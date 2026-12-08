@@ -16,7 +16,7 @@ public:
     using ReconnectCallback = std::function<void()>;
     EventSubscriber(BackendClient& client,
                     EventCallback eventCallback,
-                    ReconnectCallback reconnectCallback = nullptr);
+                    ReconnectCallback reconnectCallback);
 
     ~EventSubscriber();
 

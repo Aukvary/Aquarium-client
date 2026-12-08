@@ -2,18 +2,21 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cassert>
 #include <chrono>
 #include <memory>
 #include <mutex>
 #include <utility>
 
 namespace Aquarium::Grpc {
-
 EventSubscriber::EventSubscriber(BackendClient& client,
                                  EventCallback eventCallback,
                                  ReconnectCallback reconnectCallback)
     : _client(client), _eventCallback(std::move(eventCallback)),
-      _reconnectCallback(std::move(reconnectCallback)) {}
+      _reconnectCallback(std::move(reconnectCallback)) {
+    assert(_eventCallback && "eventcallback must not be null");
+    assert(_reconnectCallback && "reconnectCallback must not be null");
+}
 
 EventSubscriber::~EventSubscriber() {
     Stop();
@@ -69,7 +72,7 @@ void EventSubscriber::RunLoop(std::stop_token stopToken) {
 
         auto reader = _client.SubscribeEvents(context);
         if (reader) {
-            if (!isInitial && _reconnectCallback) {
+            if (!isInitial) {
                 _reconnectCallback();
             }
             isInitial = false;

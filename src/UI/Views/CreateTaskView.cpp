@@ -159,23 +159,24 @@ CreateCreateTaskView(const State::AppState& state,
         if (executor.IsStopped()) {
             co_return;
         }
-        if (res.HasValue()) {
-            auto created = res.Value();
-            dispatch(State::TaskCreatedAction{created});
-            dispatch(State::SelectTaskAction{created.id()});
-            dispatch(State::ShowToastAction{
-                .message = "Task #" + std::to_string(created.id()) +
-                           " created successfully!",
-                .severity = State::ToastSeverity::Success,
+        res.Match(
+            [&dispatch](const auto& created) {
+                dispatch(State::TaskCreatedAction{created});
+                dispatch(State::SelectTaskAction{created.id()});
+                dispatch(State::ShowToastAction{
+                    .message = "Task #" + std::to_string(created.id()) +
+                               " created successfully!",
+                    .severity = State::ToastSeverity::Success,
+                });
+                dispatch(State::NavigateToViewAction{State::ViewType::Tasks});
+            },
+            [form, &dispatch](const auto& err) {
+                form->error = err.message;
+                dispatch(State::ShowToastAction{
+                    .message = "Task creation failed: " + err.message,
+                    .severity = State::ToastSeverity::Error,
+                });
             });
-            dispatch(State::NavigateToViewAction{State::ViewType::Tasks});
-        } else {
-            form->error = res.Error().message;
-            dispatch(State::ShowToastAction{
-                .message = "Task creation failed: " + res.Error().message,
-                .severity = State::ToastSeverity::Error,
-            });
-        }
     };
 
     auto btnSubmit = Button("Create Task", submitForm);

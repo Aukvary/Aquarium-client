@@ -86,14 +86,16 @@ Component CreateReviewView(const State::AppState& state,
             seq != commentFetchSeq->load(std::memory_order_acquire)) {
             co_return;
         }
-        if (commentsRes.HasValue()) {
-            dispatch(State::CommentsLoadedAction{
-                .taskId = taskId,
-                .comments = std::move(commentsRes.Value()),
+        commentsRes.Match(
+            [&dispatch, taskId](const auto& value) {
+                dispatch(State::CommentsLoadedAction{
+                    .taskId = taskId,
+                    .comments = std::move(value),
+                });
+            },
+            [&dispatch](const auto&) {
+                dispatch(State::SetLoadingCommentsAction{false});
             });
-        } else {
-            dispatch(State::SetLoadingCommentsAction{false});
-        }
     };
 
     auto detailsPane = Components::CreateTaskDetailsPane(state);
@@ -117,26 +119,24 @@ Component CreateReviewView(const State::AppState& state,
             if (executor.IsStopped()) {
                 co_return;
             }
+
             auto res = client.UpdateTaskStatus(taskId, TaskStatus::VERIFIED);
             if (executor.IsStopped()) {
                 co_return;
             }
-            if (res.HasValue()) {
-                dispatch(State::TaskStatusChangedAction{
-                    .taskId = taskId,
-                    .newStatus = TaskStatus::VERIFIED,
+            res.Match(
+                [&dispatch, taskId](const auto&) {
+                    dispatch(State::TaskStatusChangedAction{
+                        .taskId = taskId,
+                        .newStatus = TaskStatus::VERIFIED,
+                    });
+                },
+                [&dispatch](const auto& err) {
+                    dispatch(State::ShowToastAction{
+                        .message = "Failed to approve: " + err.message,
+                        .severity = State::ToastSeverity::Error,
+                    });
                 });
-                dispatch(State::ShowToastAction{
-                    .message = "Task #" + std::to_string(taskId) +
-                               " approved and verified!",
-                    .severity = State::ToastSeverity::Success,
-                });
-            } else {
-                dispatch(State::ShowToastAction{
-                    .message = "Failed to approve: " + res.Error().message,
-                    .severity = State::ToastSeverity::Error,
-                });
-            }
         },
         ButtonOption::Simple());
 
@@ -168,23 +168,26 @@ Component CreateReviewView(const State::AppState& state,
             if (executor.IsStopped()) {
                 co_return;
             }
-            if (res.HasValue()) {
-                dispatch(State::TaskRejectedAction{
-                    .task = res.Value().task(),
-                    .comment = res.Value().comment(),
+
+            res.Match(
+                [&dispatch, formState, taskId](const auto& value) {
+                    dispatch(State::TaskRejectedAction{
+                        .task = value.task(),
+                        .comment = value.comment(),
+                    });
+                    dispatch(State::ShowToastAction{
+                        .message = "Task #" + std::to_string(taskId) +
+                                   " returned to ACTIVE with revision remarks.",
+                        .severity = State::ToastSeverity::Warning,
+                    });
+                    formState->revisionReason.clear();
+                },
+                [&dispatch](const auto& err) {
+                    dispatch(State::ShowToastAction{
+                        .message = "Failed to reject: " + err.message,
+                        .severity = State::ToastSeverity::Error,
+                    });
                 });
-                dispatch(State::ShowToastAction{
-                    .message = "Task #" + std::to_string(taskId) +
-                               " returned to ACTIVE with revision remarks.",
-                    .severity = State::ToastSeverity::Warning,
-                });
-                formState->revisionReason.clear();
-            } else {
-                dispatch(State::ShowToastAction{
-                    .message = "Failed to reject: " + res.Error().message,
-                    .severity = State::ToastSeverity::Error,
-                });
-            }
         },
         ButtonOption::Simple());
 
@@ -205,18 +208,21 @@ Component CreateReviewView(const State::AppState& state,
             if (executor.IsStopped()) {
                 co_return;
             }
-            if (res.HasValue()) {
-                dispatch(State::CommentAddedAction{res.Value()});
-                dispatch(State::ShowToastAction{
-                    .message = "Remark posted.",
-                    .severity = State::ToastSeverity::Success,
+
+            res.Match(
+                [&dispatch](const auto& value) {
+                    dispatch(State::CommentAddedAction{value});
+                    dispatch(State::ShowToastAction{
+                        .message = "Remark posted.",
+                        .severity = State::ToastSeverity::Success,
+                    });
+                },
+                [&dispatch](const auto& err) {
+                    dispatch(State::ShowToastAction{
+                        .message = err.message,
+                        .severity = State::ToastSeverity::Error,
+                    });
                 });
-            } else {
-                dispatch(State::ShowToastAction{
-                    .message = res.Error().message,
-                    .severity = State::ToastSeverity::Error,
-                });
-            }
         },
     };
     auto remarksPane = Components::CreateRemarksPane(state, remarksCallbacks);

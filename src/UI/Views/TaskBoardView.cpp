@@ -107,14 +107,16 @@ CreateTaskBoardView(const State::AppState& state,
             seq != commentFetchSeq->load(std::memory_order_acquire)) {
             co_return;
         }
-        if (commentsRes.HasValue()) {
-            dispatch(State::CommentsLoadedAction{
-                .taskId = taskId,
-                .comments = std::move(commentsRes.Value()),
+        commentsRes.Match(
+            [&dispatch, taskId](const auto& value) {
+                dispatch(State::CommentsLoadedAction{
+                    .taskId = taskId,
+                    .comments = std::move(value),
+                });
+            },
+            [&dispatch](const auto&) {
+                dispatch(State::SetLoadingCommentsAction{false});
             });
-        } else {
-            dispatch(State::SetLoadingCommentsAction{false});
-        }
     };
 
     auto btnScopeToggle = CreateTaskScopeToggleButton(state, dispatch);
@@ -157,22 +159,24 @@ CreateTaskBoardView(const State::AppState& state,
         if (executor.IsStopped()) {
             co_return;
         }
-        if (res.HasValue()) {
-            const auto updatedStatus = res.Value().status();
-            dispatch(State::TaskUpdatedAction{res.Value()});
-            std::string toastMsg = "Task #" + std::to_string(taskId);
-            toastMsg += " moved to ";
-            toastMsg += GetStatusBadge(updatedStatus).text;
-            dispatch(State::ShowToastAction{
-                .message = std::move(toastMsg),
-                .severity = State::ToastSeverity::Success,
+        res.Match(
+            [&dispatch, taskId](const auto& value) {
+                const auto updatedStatus = value.status();
+                dispatch(State::TaskUpdatedAction{value});
+                std::string toastMsg = "Task #" + std::to_string(taskId);
+                toastMsg += " moved to ";
+                toastMsg += GetStatusBadge(updatedStatus).text;
+                dispatch(State::ShowToastAction{
+                    .message = std::move(toastMsg),
+                    .severity = State::ToastSeverity::Success,
+                });
+            },
+            [&dispatch](const auto& err) {
+                dispatch(State::ShowToastAction{
+                    .message = err.message,
+                    .severity = State::ToastSeverity::Error,
+                });
             });
-        } else {
-            dispatch(State::ShowToastAction{
-                .message = res.Error().message,
-                .severity = State::ToastSeverity::Error,
-            });
-        }
     };
 
     Components::TaskDetailsCallbacks detailsCallbacks{
@@ -209,19 +213,21 @@ CreateTaskBoardView(const State::AppState& state,
             if (executor.IsStopped()) {
                 co_return;
             }
-            if (res.HasValue()) {
-                dispatch(State::TaskUpdatedAction{res.Value()});
-                dispatch(State::ShowToastAction{
-                    .message =
-                        "Assigned you to task #" + std::to_string(taskId),
-                    .severity = State::ToastSeverity::Success,
+            res.Match(
+                [&dispatch, taskId](const auto& value) {
+                    dispatch(State::TaskUpdatedAction{value});
+                    dispatch(State::ShowToastAction{
+                        .message =
+                            "Assigned you to task #" + std::to_string(taskId),
+                        .severity = State::ToastSeverity::Success,
+                    });
+                },
+                [&dispatch](const auto& err) {
+                    dispatch(State::ShowToastAction{
+                        .message = err.message,
+                        .severity = State::ToastSeverity::Error,
+                    });
                 });
-            } else {
-                dispatch(State::ShowToastAction{
-                    .message = res.Error().message,
-                    .severity = State::ToastSeverity::Error,
-                });
-            }
         },
         .onDeleteTask = [dispatch, &client, &executor](
                             std::int64_t taskId) -> Common::DetachedTask {
@@ -233,18 +239,21 @@ CreateTaskBoardView(const State::AppState& state,
             if (executor.IsStopped()) {
                 co_return;
             }
-            if (res.HasValue()) {
-                dispatch(State::TaskDeletedAction{taskId});
-                dispatch(State::ShowToastAction{
-                    .message = "Task #" + std::to_string(taskId) + " deleted.",
-                    .severity = State::ToastSeverity::Info,
+            res.Match(
+                [&dispatch, taskId](const auto&) {
+                    dispatch(State::TaskDeletedAction{taskId});
+                    dispatch(State::ShowToastAction{
+                        .message =
+                            "Task #" + std::to_string(taskId) + " deleted.",
+                        .severity = State::ToastSeverity::Info,
+                    });
+                },
+                [&dispatch](const auto& err) {
+                    dispatch(State::ShowToastAction{
+                        .message = err.message,
+                        .severity = State::ToastSeverity::Error,
+                    });
                 });
-            } else {
-                dispatch(State::ShowToastAction{
-                    .message = res.Error().message,
-                    .severity = State::ToastSeverity::Error,
-                });
-            }
         },
     };
     auto detailsPane =
@@ -267,18 +276,21 @@ CreateTaskBoardView(const State::AppState& state,
             if (executor.IsStopped()) {
                 co_return;
             }
-            if (res.HasValue()) {
-                dispatch(State::CommentAddedAction{res.Value()});
-                dispatch(State::ShowToastAction{
-                    .message = "Remark posted.",
-                    .severity = State::ToastSeverity::Success,
+            res.Match(
+                [&dispatch, taskId](const auto&) {
+                    dispatch(State::TaskDeletedAction{taskId});
+                    dispatch(State::ShowToastAction{
+                        .message =
+                            "Task #" + std::to_string(taskId) + " deleted.",
+                        .severity = State::ToastSeverity::Info,
+                    });
+                },
+                [&dispatch](const auto& err) {
+                    dispatch(State::ShowToastAction{
+                        .message = err.message,
+                        .severity = State::ToastSeverity::Error,
+                    });
                 });
-            } else {
-                dispatch(State::ShowToastAction{
-                    .message = res.Error().message,
-                    .severity = State::ToastSeverity::Error,
-                });
-            }
         },
     };
     auto remarksPane = Components::CreateRemarksPane(state, remarksCallbacks);

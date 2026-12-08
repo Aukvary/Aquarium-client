@@ -246,12 +246,8 @@ Task<Result<std::vector<aquarium::api::User>>> BackendClient::GetAllUsers() {
             MapGrpcStatus(status));
     }
 
-    std::vector<aquarium::api::User> users;
-    users.reserve(response.users_size());
-    for (int i = 0; i < response.users_size(); ++i) {
-        users.push_back(response.users(i));
-    }
-    co_return Result<std::vector<aquarium::api::User>>(std::move(users));
+    co_return Result<std::vector<aquarium::api::User>>{
+        {response.users().begin(), response.users().end()}};
 }
 
 Result<aquarium::api::User> BackendClient::GetUser(std::int64_t userId) {

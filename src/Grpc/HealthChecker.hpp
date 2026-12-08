@@ -14,8 +14,7 @@ namespace Aquarium::Grpc {
 
 class HealthChecker {
 public:
-    using HealthCallback =
-        std::function<void(const Result<aquarium::api::HealthResponse>&)>;
+    using HealthCallback = std::function<void(bool)>;
     HealthChecker(BackendClient& client,
                   std::chrono::milliseconds interval,
                   HealthCallback callback);

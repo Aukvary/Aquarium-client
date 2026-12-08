@@ -5,6 +5,7 @@
 #include "Common/Types.hpp"
 #include "Components/StatusBar.hpp"
 #include "Grpc/HealthChecker.hpp"
+#include "State/Actions.hpp"
 #include "State/AppState.hpp"
 #include "State/Reducer.hpp"
 #include "UI/UIHelpers.hpp"
@@ -20,17 +21,16 @@
 #include <ftxui/screen/terminal.hpp>
 #include <optional>
 #include <string>
+#include <TaskStoreService.pb.h>
 #include <utility>
 #include <vector>
 
 namespace Aquarium::UI {
-
+namespace {
 using namespace ftxui;
 using State::Action;
 using State::Reducer;
 using State::ViewType;
-
-namespace {
 
 class GlobalEventFilter : public ComponentBase {
 private:
@@ -100,17 +100,14 @@ MainScreen::MainScreen(Config::ConfigManager& configManager)
           _screen.Post(std::move(fn));
           _screen.PostEvent(Event::Custom);
       }),
-      _healthChecker(
-          _backendClient,
-          std::chrono::seconds(5),
-          [this](const Common::Result<aquarium::api::HealthResponse>& result) {
-              const bool serving = result.HasValue() &&
-                                   result.Value().status() ==
-                                       aquarium::api::HealthResponse::SERVING;
-              const auto status = serving ? State::ConnectionStatus::Connected
-                                          : State::ConnectionStatus::Offline;
-              Dispatch(State::SetConnectionStatusAction{status});
-          }),
+      _healthChecker(_backendClient,
+                     std::chrono::seconds(5),
+                     [this](bool serving) {
+                         const auto status =
+                             serving ? State::ConnectionStatus::Connected
+                                     : State::ConnectionStatus::Offline;
+                         Dispatch(State::SetConnectionStatusAction{status});
+                     }),
       _eventSubscriber(
           _backendClient,
           [this](const aquarium::api::TaskEvent& event) {
@@ -288,41 +285,48 @@ Common::DetachedTask MainScreen::FetchInitialData() {
     if (_executor.IsStopped() || generation != _sessionGeneration.load()) {
         co_return;
     }
-    if (usersRes.HasValue()) {
-        Dispatch(State::UsersLoadedAction{usersRes.Value()});
-    }
+    usersRes.OnValue([this](const auto& value) {
+        Dispatch(State::UsersLoadedAction{value});
+    });
 
     auto tasksRes = _backendClient.GetTasks();
     if (generation != _sessionGeneration.load()) {
         co_return;
     }
-    if (tasksRes.HasValue()) {
-        std::vector<aquarium::api::Task> tasksList;
-        tasksList.reserve(tasksRes.Value().tasks_size());
-        for (int i = 0; i < tasksRes.Value().tasks_size(); ++i) {
-            tasksList.push_back(tasksRes.Value().tasks(i));
-        }
-        Dispatch(State::TasksLoadedAction{tasksList});
 
-        if (!tasksList.empty()) {
+    tasksRes.Match(
+        [this, generation](aquarium::api::GetTasksResponse& response) {
+            std::vector<aquarium::api::Task> tasksList(response.tasks().begin(),
+                                                       response.tasks().end());
+
+            Dispatch(State::TasksLoadedAction{tasksList});
+
+            if (tasksList.empty()) {
+                return;
+            }
+
             auto firstId = tasksList.front().id();
             auto commentsRes = _backendClient.GetComments(firstId);
+
             if (generation != _sessionGeneration.load()) {
-                co_return;
+                return;
             }
-            if (commentsRes.HasValue()) {
+
+            commentsRes.OnValue([this, &firstId](const auto& comments) {
                 Dispatch(State::CommentsLoadedAction{
                     .taskId = firstId,
-                    .comments = commentsRes.Value(),
+                    .comments = comments,
                 });
-            }
-        }
-    } else {
-        Dispatch(State::ShowToastAction{
-            .message = "Failed to load tasks: " + tasksRes.Error().message,
-            .severity = State::ToastSeverity::Error,
+            });
+        },
+        [this](const Common::AppError& error) {
+            Dispatch(State::ShowToastAction{
+                .message = "Failed to load tasks: " + error.message,
+                .severity = State::ToastSeverity::Error,
+            });
         });
-    }
+
+    co_return;
 }
 
 void MainScreen::ExitToProjectSelector() {
@@ -429,8 +433,8 @@ Common::DetachedTask MainScreen::HandleDeleteProject(std::string server,
     });
 
     if (_backendClient.GetTargetServer() ==
-        "custom_channel") { // TODO: сделать отдельной константой или через
-                            // std::variant<std::string, что-то другое>
+        "custom_channel") { // TODO(aukvary): сделать отдельной константой или
+                            // через std::variant<std::string, что-то другое>
         _backendClient.SetAuthToken(entry.authToken);
         res = _backendClient.DeleteUser(entry.userId);
     } else {
@@ -445,34 +449,49 @@ Common::DetachedTask MainScreen::HandleDeleteProject(std::string server,
     }
 
     _isDeletingProject = false;
-    if (res.HasValue()) {
-        _configManager.RemoveProject(server);
-        _projectModalError.clear();
-        _state = Reducer::Reduce(
-            _state, State::ShowToastAction{
-                        .message = "Project '" + server +
-                                   "' deleted and user removed from server.",
-                        .severity = State::ToastSeverity::Success,
-                    });
-    } else if (res.Error().code == Common::AppErrorCode::UNAUTHENTICATED ||
-               res.Error().code == Common::AppErrorCode::NOT_FOUND) {
-        _configManager.RemoveProject(server);
-        _projectModalError.clear();
-        _state = Reducer::Reduce(
-            _state, State::ShowToastAction{
+    res.Match(
+        [this, &server](const auto&) {
+            _configManager.RemoveProject(server);
+            _projectModalError.clear();
+
+            _state = Reducer::Reduce(
+                _state,
+                State::ShowToastAction{
+                    .message = "Project '" + server +
+                               "' deleted and user removed from server.",
+                    .severity = State::ToastSeverity::Success,
+                });
+        },
+        [this, &server](const Common::AppError& err) {
+            using enum Common::AppErrorCode;
+
+            switch (err.code) {
+            case UNAUTHENTICATED:
+            case NOT_FOUND:
+                _configManager.RemoveProject(server);
+                _projectModalError.clear();
+
+                _state = Reducer::Reduce(
+                    _state,
+                    State::ShowToastAction{
                         .message = "Project '" + server +
                                    "' removed (user inactive on server).",
                         .severity = State::ToastSeverity::Info,
                     });
-    } else {
-        _projectModalError =
-            "Failed to delete user from server: " + res.Error().message;
-        _state =
-            Reducer::Reduce(_state, State::ShowToastAction{
-                                        .message = _projectModalError,
-                                        .severity = State::ToastSeverity::Error,
-                                    });
-    }
+                break;
+
+            default:
+                _projectModalError =
+                    "Failed to delete user from server: " + err.message;
+
+                _state = Reducer::Reduce(
+                    _state, State::ShowToastAction{
+                                .message = _projectModalError,
+                                .severity = State::ToastSeverity::Error,
+                            });
+                break;
+            }
+        });
 }
 
 Common::DetachedTask MainScreen::HandleAuthSubmit(std::string server,
@@ -495,36 +514,36 @@ Common::DetachedTask MainScreen::HandleAuthSubmit(std::string server,
     if (_executor.IsStopped() || generation != _sessionGeneration.load()) {
         co_return;
     }
+    res.Match(
+        [this, &server](const aquarium::api::User& user) {
+            _configManager.SaveProjectSession(server, user.id(), user.name(),
+                                              user.key());
+            _backendClient.SetAuthToken(user.key());
 
-    if (res.HasValue()) {
-        const aquarium::api::User& user = res.Value();
-        _configManager.SaveProjectSession(server, user.id(), user.name(),
-                                          user.key());
-        _backendClient.SetAuthToken(user.key());
+            Dispatch(State::SetSessionAction{
+                .server = server,
+                .userId = user.id(),
+                .userName = user.name(),
+                .token = user.key(),
+            });
 
-        Dispatch(State::SetSessionAction{
-            .server = server,
-            .userId = user.id(),
-            .userName = user.name(),
-            .token = user.key(),
+            Dispatch(State::SetConnectionStatusAction{
+                State::ConnectionStatus::Connecting});
+            Dispatch(State::CloseModalAction{});
+            Dispatch(State::ShowToastAction{
+                .message = "Successfully registered as " + user.name() + "!",
+                .severity = State::ToastSeverity::Success,
+            });
+            _healthChecker.Start();
+            _eventSubscriber.Start();
+            FetchInitialData();
+        },
+        [this](const auto& err) {
+            Dispatch(State::ShowToastAction{
+                .message = "Registration failed: " + err.message,
+                .severity = State::ToastSeverity::Error,
+            });
         });
-
-        Dispatch(State::SetConnectionStatusAction{
-            State::ConnectionStatus::Connecting});
-        Dispatch(State::CloseModalAction{});
-        Dispatch(State::ShowToastAction{
-            .message = "Successfully registered as " + user.name() + "!",
-            .severity = State::ToastSeverity::Success,
-        });
-        _healthChecker.Start();
-        _eventSubscriber.Start();
-        FetchInitialData();
-    } else {
-        Dispatch(State::ShowToastAction{
-            .message = "Registration failed: " + res.Error().message,
-            .severity = State::ToastSeverity::Error,
-        });
-    }
 }
 
 Component MainScreen::BuildLayout() {
