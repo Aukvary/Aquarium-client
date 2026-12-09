@@ -102,10 +102,8 @@ endforeach()
 add_library(aquarium-client-proto STATIC ${PROTO_SRCS} ${PROTO_HDRS})
 target_include_directories(aquarium-client-proto SYSTEM
                            PUBLIC "${PROTO_GEN_DIR}")
-if(NOT MSVC)
-  target_compile_options(aquarium-client-proto PRIVATE -Wno-pedantic
-                                                       -Wno-unused-parameter)
-endif()
+target_compile_options(aquarium-client-proto PRIVATE -Wno-pedantic
+                                                     -Wno-unused-parameter)
 target_link_libraries(aquarium-client-proto PUBLIC protobuf::libprotobuf
                                                    gRPC::grpc++)
 
@@ -120,9 +118,7 @@ add_library(
   src/UI/Components/TaskDetailsPane.cpp
   src/UI/Components/RemarksPane.cpp
   src/UI/NavigationSidebar.cpp
-  src/UI/Views/TaskBoardView.cpp
   src/UI/Views/ReviewView.cpp
-  src/UI/Views/CreateTaskView.cpp
   src/UI/Views/AuthModal.cpp
   src/UI/Views/ProjectModal.cpp
   src/UI/MainScreen.cpp)

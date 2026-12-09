@@ -446,13 +446,9 @@ TEST_F(BackendClientTest, PeriodicHealthCheckerLifecycle) {
     std::atomic<bool> lastServingState{false};
 
     HealthChecker checker(*_client, std::chrono::milliseconds(50),
-                          [&](const Result<HealthResponse>& res) {
+                          [&](bool serving) {
                               healthCheckCount++;
-                              if (res.HasValue() &&
-                                  res.Value().status() ==
-                                      HealthResponse::SERVING) {
-                                  lastServingState = true;
-                              }
+                              return serving;
                           });
 
     checker.Start();
@@ -472,12 +468,15 @@ TEST_F(BackendClientTest, EventSubscriberReceivesLiveEvents) {
     std::atomic<bool> receivedEvent{false};
     std::atomic<int64_t> receivedTaskId{0};
 
-    EventSubscriber subscriber(*_client, [&](const TaskEvent& event) {
-        if (event.type() == TaskEvent::TASK_CREATED) {
-            receivedTaskId = event.taskid();
-            receivedEvent = true;
-        }
-    });
+    EventSubscriber subscriber(
+        *_client,
+        [&](const TaskEvent& event) {
+            if (event.type() == TaskEvent::TASK_CREATED) {
+                receivedTaskId = event.taskid();
+                receivedEvent = true;
+            }
+        },
+        [] {});
 
     subscriber.Start();
     EXPECT_TRUE(subscriber.IsRunning());

@@ -1,11 +1,10 @@
-#include "NavigationSidebar.hpp"
+#include "./NavigationSidebar.hpp"
 
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/event.hpp>
 #include <ftxui/dom/elements.hpp>
 #include <functional>
 #include <string>
-#include <vector>
 
 namespace Aquarium::UI {
 

@@ -21,6 +21,7 @@
 #include <gtest/gtest.h>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace Aquarium::UI::Tests {
 
@@ -87,7 +88,6 @@ TEST(UiComponentsTest, NavigationSidebarRendersAndHandlesHotkeys) {
     EXPECT_NE(rendered.find("[2] Review"), std::string::npos);
     EXPECT_NE(rendered.find("[3] Create"), std::string::npos);
 
-    // Test hotkeys 1, 2, 3
     EXPECT_TRUE(comp->OnEvent(Event::Character('2')));
     EXPECT_EQ(lastNavigated, ViewType::Review);
 
@@ -97,7 +97,6 @@ TEST(UiComponentsTest, NavigationSidebarRendersAndHandlesHotkeys) {
     EXPECT_TRUE(comp->OnEvent(Event::Character('1')));
     EXPECT_EQ(lastNavigated, ViewType::Tasks);
 
-    // Unhandled event
     EXPECT_FALSE(comp->OnEvent(Event::Character('x')));
 }
 
@@ -330,9 +329,10 @@ TEST(UiComponentsTest, TaskBoardViewRendersThreeColumns) {
         }
     };
 
-    Grpc::BackendClient offlineClient(std::shared_ptr<grpc::ChannelInterface>{});
+    Grpc::BackendClient offlineClient(
+        std::shared_ptr<grpc::ChannelInterface>{});
     Common::CoroutineExecutor<2> executor(
-        [](std::function<void()> fn) { fn(); });
+        [](std::function<void()>&& fn) { fn(); });
     auto comp =
         Views::CreateTaskBoardView(state, dispatch, offlineClient, executor);
     auto elem = comp->Render();
@@ -405,9 +405,10 @@ TEST(UiComponentsTest, ReviewViewRendersInReviewTasksAndActions) {
     state.tasks = {t1, t2};
     state.selectedTaskId = 2;
 
-    Grpc::BackendClient offlineClient(std::shared_ptr<grpc::ChannelInterface>{});
+    Grpc::BackendClient offlineClient(
+        std::shared_ptr<grpc::ChannelInterface>{});
     Common::CoroutineExecutor<2> executor(
-        [](std::function<void()> fn) { fn(); });
+        [](std::function<void()>&& fn) { fn(); });
     auto comp = Views::CreateReviewView(
         state, [](const State::Action&) {}, offlineClient, executor);
     auto elem = comp->Render();
@@ -439,7 +440,8 @@ TEST(UiComponentsTest, CreateTaskViewRendersFormAndHandlesValidation) {
         }
     };
 
-    Grpc::BackendClient offlineClient(std::shared_ptr<grpc::ChannelInterface>{});
+    Grpc::BackendClient offlineClient(
+        std::shared_ptr<grpc::ChannelInterface>{});
     Common::CoroutineExecutor<2> executor(
         [](std::function<void()> fn) { fn(); });
     auto comp =
@@ -470,9 +472,10 @@ TEST(UiComponentsTest, CreateTaskViewDynamicSessionAndAuthValidation) {
     AppState state;
     state.session.userId = 0; // Unauthenticated at startup
 
-    Grpc::BackendClient offlineClient(std::shared_ptr<grpc::ChannelInterface>{});
+    Grpc::BackendClient offlineClient(
+        std::shared_ptr<grpc::ChannelInterface>{});
     Common::CoroutineExecutor<2> executor(
-        [](std::function<void()> fn) { fn(); });
+        [](std::function<void()>&& fn) { fn(); });
     auto comp = Views::CreateCreateTaskView(
         state, [](const State::Action&) {}, offlineClient, executor);
 
@@ -556,9 +559,10 @@ TEST(UiComponentsTest, TaskBoardViewSearchQueryInputAndBackspaceRestoresTasks) {
         state = State::Reducer::Reduce(state, a);
     };
 
-    Grpc::BackendClient offlineClient(std::shared_ptr<grpc::ChannelInterface>{});
+    Grpc::BackendClient offlineClient(
+        std::shared_ptr<grpc::ChannelInterface>{});
     Common::CoroutineExecutor<2> executor(
-        [](std::function<void()> fn) { fn(); });
+        [](std::function<void()>&& fn) { fn(); });
     auto comp =
         Views::CreateTaskBoardView(state, dispatch, offlineClient, executor);
 
@@ -734,9 +738,10 @@ TEST(UiComponentsTest, TaskBoardViewScopeToggleSwitchesAllAndMyTasks) {
         state = State::Reducer::Reduce(state, a);
     };
 
-    Grpc::BackendClient offlineClient(std::shared_ptr<grpc::ChannelInterface>{});
+    Grpc::BackendClient offlineClient(
+        std::shared_ptr<grpc::ChannelInterface>{});
     Common::CoroutineExecutor<2> executor(
-        [](std::function<void()> fn) { fn(); });
+        [](std::function<void()>&& fn) { fn(); });
     auto comp =
         Views::CreateTaskBoardView(state, dispatch, offlineClient, executor);
     auto screen = Screen::Create(Dimension::Fixed(160), Dimension::Fixed(25));
@@ -795,9 +800,10 @@ TEST(UiComponentsTest, ReviewViewScopeToggleFiltersByCurrentUser) {
         state = State::Reducer::Reduce(state, a);
     };
 
-    Grpc::BackendClient offlineClient(std::shared_ptr<grpc::ChannelInterface>{});
+    Grpc::BackendClient offlineClient(
+        std::shared_ptr<grpc::ChannelInterface>{});
     Common::CoroutineExecutor<2> executor(
-        [](std::function<void()> fn) { fn(); });
+        [](std::function<void()>&& fn) { fn(); });
     auto comp =
         Views::CreateReviewView(state, dispatch, offlineClient, executor);
     auto screen = Screen::Create(Dimension::Fixed(160), Dimension::Fixed(25));
