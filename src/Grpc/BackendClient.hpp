@@ -73,8 +73,6 @@ public:
     void SetTargetServer(std::string_view targetServer);
     void SetTargetServer(std::string&& targetServer);
     [[nodiscard]]
-    std::string GetTargetServer() const;
-    [[nodiscard]]
     bool HasChannel() const;
 
     void CreateContext(
@@ -135,12 +133,22 @@ public:
                    aquarium::api::CommentType::COMMENT_GENERAL,
                std::optional<std::int64_t> authorId = std::nullopt);
     [[nodiscard]]
+    Result<aquarium::api::RejectTaskResponse> RejectTask(std::int64_t taskId,
+                                                         const char* reason);
+    [[nodiscard]]
     Result<aquarium::api::RejectTaskResponse>
-    RejectTask(std::int64_t taskId, const std::string& reason);
+    RejectTask(std::int64_t taskId, std::string_view reason);
+    [[nodiscard]]
+    Result<aquarium::api::RejectTaskResponse> RejectTask(std::int64_t taskId,
+                                                         std::string&& reason);
 
     [[nodiscard]]
     std::unique_ptr<grpc::ClientReader<aquarium::api::TaskEvent>>
     SubscribeEvents(grpc::ClientContext& context);
+
+private:
+    Result<aquarium::api::RejectTaskResponse>
+    SendRejectTask(const aquarium::api::RejectTaskRequest& request);
 };
 
 } // namespace Aquarium::Grpc

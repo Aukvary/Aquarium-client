@@ -82,7 +82,7 @@ BackendClient::BackendClient(std::string_view targetServer,
 
 BackendClient::BackendClient(std::shared_ptr<grpc::ChannelInterface> channel,
                              std::string authToken)
-    : _targetServer("custom_channel"), _authToken(std::move(authToken)) {
+    : _authToken(std::move(authToken)) {
     InitStubs(std::move(channel));
 }
 
@@ -168,11 +168,6 @@ void BackendClient::SetTargetServer(std::string&& targetServer) {
     auto channel =
         grpc::CreateChannel(_targetServer, grpc::InsecureChannelCredentials());
     InitStubsLocked(std::move(channel));
-}
-
-std::string BackendClient::GetTargetServer() const {
-    std::scoped_lock lock(_mutex);
-    return _targetServer;
 }
 
 bool BackendClient::HasChannel() const {
@@ -542,19 +537,36 @@ BackendClient::AddComment(std::int64_t taskId,
     return Result<aquarium::api::Comment>(response.comment());
 }
 
-Result<aquarium::api::RejectTaskResponse> BackendClient::RejectTask(
-    std::int64_t taskId,
-    const std::string& reason) { // TODO: добавить std::string&&(для std::move)
-                                 // и std::string_view
+Result<aquarium::api::RejectTaskResponse>
+BackendClient::RejectTask(std::int64_t taskId, const char* reason) {
+    return RejectTask(taskId,
+                      std::string_view(reason != nullptr ? reason : ""));
+}
+
+Result<aquarium::api::RejectTaskResponse>
+BackendClient::RejectTask(std::int64_t taskId, std::string_view reason) {
+    aquarium::api::RejectTaskRequest request;
+    request.set_taskid(taskId);
+    request.mutable_reason()->assign(reason);
+    return SendRejectTask(request);
+}
+
+Result<aquarium::api::RejectTaskResponse>
+BackendClient::RejectTask(std::int64_t taskId, std::string&& reason) {
+    aquarium::api::RejectTaskRequest request;
+    request.set_taskid(taskId);
+    request.set_reason(std::move(reason));
+    return SendRejectTask(request);
+}
+
+Result<aquarium::api::RejectTaskResponse>
+BackendClient::SendRejectTask(const aquarium::api::RejectTaskRequest& request) {
     auto stub = GetTaskStub();
     if (!stub) {
         return Result<aquarium::api::RejectTaskResponse>(OfflineError());
     }
     grpc::ClientContext context;
     CreateContext(context);
-    aquarium::api::RejectTaskRequest request;
-    request.set_taskid(taskId);
-    request.set_reason(reason);
     aquarium::api::RejectTaskResponse response;
 
     grpc::Status status = stub->RejectTask(&context, request, &response);
