@@ -1,3 +1,4 @@
+# Курсовая работа - Долгих Алексей 25945
 # Aquarium-client
 
 Интерактивный терминальный клиент для трекера задач [Aquarium](https://github.com/Aukvary/Aquarium-server), разработанный на C++ с использованием библиотеки **FTXUI** и протокола **gRPC**.
@@ -31,20 +32,6 @@
 
 ---
 
-## Установка (Linux)
-
-Установить `aquarium-client` одной командой (работает в **bash**, **zsh** и **fish**):
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/Aukvary/Aquarium-client/main/scripts/install.sh | sh
-```
-
-Скрипт [scripts/install.sh](scripts/install.sh):
-- на **Arch-подобных дистрибутивах** скачивает [packaging/arch/PKGBUILD](packaging/arch/PKGBUILD) и устанавливает системный пакет `pacman` через `makepkg -si` (удалить можно через `sudo pacman -R aquarium-client`);
-- на **Fedora** и **Debian/Ubuntu** устанавливает системные зависимости (`cmake`, `protobuf`, `grpc`) и собирает релиз `v1.0.3` в `/usr/local/bin/aquarium-client`.
-
----
-
 ## Сборка и тестирование
 
 ### 1. Клонирование
@@ -73,12 +60,6 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Быстрая проверка запуска (smoke-test):
-
-```bash
-./build/aquarium-client --smoke-test
-```
-
 ### 4. Установка в систему
 
 ```bash
@@ -97,7 +78,6 @@ sudo cmake --install build --prefix /usr/local
 |---|---|
 | `-s, --server <host:port>` | Адрес целевого gRPC-сервера (переопределяет конфиг) |
 | `-t, --token <token>` | Bearer-токен аутентификации (переопределяет конфиг) |
-| `--smoke-test` | Выполнить smoke-test и завершить работу |
 | `-h, --help` | Показать справку по флагам |
 
 ### Переменные окружения

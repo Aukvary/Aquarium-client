@@ -55,7 +55,8 @@ private:
 
 public:
     explicit ConfigManager(
-        std::filesystem::path configPath = GetDefaultConfigPath());
+        std::filesystem::path configPath = GetDefaultConfigPath()
+    );
 
     [[nodiscard]]
     static std::filesystem::path GetDefaultConfigPath();
@@ -64,8 +65,9 @@ public:
     bool Save();
 
     template <std::ranges::input_range Range>
-        requires std::convertible_to<std::ranges::range_reference_t<Range>,
-                                     std::string_view>
+        requires std::convertible_to<
+            std::ranges::range_reference_t<Range>,
+            std::string_view>
     void HandleArgs(Range&& args) {
         std::optional<std::string_view> token;
         bool hasChanged{false};
@@ -74,15 +76,16 @@ public:
 
             std::string_view arg = *it;
             if (arg == "--server" || arg == "-s") {
-                if (it++ == std::ranges::end(args)) {
+                if (++it == std::ranges::end(args)) {
                     break;
                 }
                 _config.activeServer = *it;
                 hasChanged = true;
             } else if (arg == "--token" || arg == "-t") {
-                if (it++ == std::ranges::end(args)) {
+                if (++it == std::ranges::end(args)) {
                     break;
                 }
+                token = *it;
                 hasChanged = true;
             } else if (arg == "--help" || arg == "-h") {
                 std::cout
@@ -91,7 +94,7 @@ public:
                        "  -s, --server <host:port>  Target server address\n"
                        "  -t, --token <token>       Authentication token\n"
                        "  -h, --help                Show this help message\n";
-                std::terminate();
+                std::exit(0);
             }
         }
 
@@ -114,16 +117,20 @@ public:
     [[nodiscard]]
     std::optional<ServerEntry> GetActiveSession() const;
 
-    bool UpdateActiveSession(std::int64_t userId,
-                             std::string userName,
-                             std::string token);
+    bool UpdateActiveSession(
+        std::int64_t userId,
+        std::string userName,
+        std::string token
+    );
 
     [[nodiscard]]
     std::vector<SavedProject> GetSavedProjects() const;
-    bool SaveProjectSession(const std::string& server,
-                            std::int64_t userId,
-                            std::string userName,
-                            std::string token);
+    bool SaveProjectSession(
+        const std::string& server,
+        std::int64_t userId,
+        std::string userName,
+        std::string token
+    );
     bool SwitchActiveProject(const std::string& server);
     bool RemoveProject(const std::string& server);
 
