@@ -171,7 +171,7 @@ Component CreateReviewView(const State::AppState& state,
             if (executor.IsStopped()) {
                 co_return;
             }
-            auto res = client.RejectTask(taskId, reason);
+            auto res = client.RejectTask(taskId, std::move(reason));
             co_await executor.Ui();
             if (executor.IsStopped()) {
                 co_return;

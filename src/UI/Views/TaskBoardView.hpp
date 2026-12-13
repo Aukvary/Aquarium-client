@@ -13,6 +13,7 @@
 #include <Common/TimeUtils.hpp>
 #include <cstdint>
 #include <ftxui/component/component.hpp>
+#include <ftxui/component/component_base.hpp>
 #include <ftxui/component/event.hpp>
 #include <ftxui/dom/elements.hpp>
 #include <functional>
@@ -49,11 +50,28 @@ private:
     }
 
 public:
-    SearchInputWrapper(ftxui::InputOption& searchOpt,
-                       const State::AppState& state,
-                       std::function<void(const State::Action&)> dispatch)
-        : _state(state), _dispatch(std::move(dispatch)), _lastQuery(_query) {
-        Add(ftxui::Input(_query, "Search (/)...", searchOpt));
+    SearchInputWrapper(
+        ftxui::Component& filterBar,
+        const State::AppState& state,
+        const std::function<void(const State::Action&)>& dispatch)
+        : _state(state), _dispatch(dispatch), _lastQuery(_query) {
+        ftxui::InputOption searchOpt;
+        searchOpt.multiline = false;
+        searchOpt.on_change = [dispatch, this] {
+            dispatch(State::SetSearchQueryAction{_query});
+        };
+        searchOpt.on_enter = [filterBar] {
+            if (filterBar) {
+                filterBar->TakeFocus();
+            }
+        };
+
+        Add(ftxui::Input(&_query, "Search (/)...", searchOpt));
+    }
+
+    [[nodiscard]]
+    std::string* GetQuery() {
+        return &_query;
     }
 
     bool OnEvent(ftxui::Event event) override {
@@ -78,7 +96,6 @@ CreateTaskBoardView(const State::AppState& state,
                     const std::function<void(const State::Action&)>& dispatch,
                     Grpc::BackendClient& client,
                     Common::CoroutineExecutor<SIZE>& executor) {
-    auto searchQuery = std::make_shared<std::string>(state.filter.searchQuery);
     auto commentFetchSeq = std::make_shared<std::atomic<std::uint64_t>>(0);
 
     auto selectTaskAndFetchComments =
@@ -127,17 +144,7 @@ CreateTaskBoardView(const State::AppState& state,
     }
     auto filterBar = ftxui::Container::Horizontal(std::move(filterButtons));
 
-    ftxui::InputOption searchOpt;
-    searchOpt.multiline = false;
-    searchOpt.on_change = [dispatch, searchQuery] {
-        dispatch(State::SetSearchQueryAction{*searchQuery});
-    };
-    searchOpt.on_enter = [filterBar] {
-        if (filterBar) {
-            filterBar->TakeFocus();
-        }
-    };
-    auto searchField = Make<SearchInputWrapper>(searchOpt, state, dispatch);
+    auto searchField = Make<SearchInputWrapper>(filterBar, state, dispatch);
 
     auto updateTaskStatus =
         [dispatch, &client,
@@ -382,9 +389,10 @@ CreateTaskBoardView(const State::AppState& state,
         });
 
     return ftxui::CatchEvent(fullLayout, [&state, dispatch, searchField,
-                                          searchQuery, filterBar, remarksPane,
+                                          searchQuery = searchField->GetQuery(),
+                                          filterBar, remarksPane,
                                           selectTaskAndFetchComments](
-                                             ftxui::Event event) {
+                                             ftxui::Event event) mutable {
         if (event == ftxui::Event::Character('/') && !searchField->Focused() &&
             !remarksPane->Focused()) {
             searchField->TakeFocus();

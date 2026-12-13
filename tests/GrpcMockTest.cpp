@@ -16,6 +16,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <TaskStoreService.grpc.pb.h>
 #include <thread>
 #include <UserStoreService.grpc.pb.h>
@@ -257,8 +258,6 @@ public:
     }
 };
 
-// --- Test Fixture ---
-
 class BackendClientTest : public ::testing::Test {
 protected:
     void SetUp() override {
@@ -373,7 +372,6 @@ TEST_F(BackendClientTest, UserStoreOperationsAndAuthHeader) {
 }
 
 TEST_F(BackendClientTest, TaskStoreOperations) {
-    // 1. CreateTask
     CreateTaskRequest createReq;
     createReq.set_title("Fix bug in TUI");
     createReq.set_description("Description details");
@@ -386,13 +384,11 @@ TEST_F(BackendClientTest, TaskStoreOperations) {
     EXPECT_EQ(created.Value().id(), 100);
     EXPECT_EQ(created.Value().title(), "Fix bug in TUI");
 
-    // 2. GetTasks
     auto tasksResult = _client->GetTasks();
     ASSERT_TRUE(tasksResult.HasValue());
     EXPECT_EQ(tasksResult.Value().tasks_size(), 2);
     EXPECT_EQ(tasksResult.Value().totalcount(), 2);
 
-    // 3. GetTask
     auto task1 = _client->GetTask(1);
     ASSERT_TRUE(task1.HasValue());
     EXPECT_EQ(task1.Value().id(), 1);
@@ -401,19 +397,16 @@ TEST_F(BackendClientTest, TaskStoreOperations) {
     EXPECT_FALSE(task404.HasValue());
     EXPECT_TRUE(task404.Error().IsNotFound());
 
-    // 4. UpdateTaskStatus
     auto statusUpdate = _client->UpdateTaskStatus(1, TaskStatus::COMPLETE);
     ASSERT_TRUE(statusUpdate.HasValue());
     EXPECT_EQ(statusUpdate.Value().status(), TaskStatus::COMPLETE);
 
-    // 5. AssignWorker & RemoveWorker
     auto assignRes = _client->AssignWorker(1, 3);
     ASSERT_TRUE(assignRes.HasValue());
 
     auto removeRes = _client->RemoveWorker(1, 3);
     ASSERT_TRUE(removeRes.HasValue());
 
-    // 6. Comments & RejectTask
     auto comments = _client->GetComments(1);
     ASSERT_TRUE(comments.HasValue());
     EXPECT_EQ(comments.Value().size(), 1);
@@ -434,6 +427,15 @@ TEST_F(BackendClientTest, TaskStoreOperations) {
               CommentType::COMMENT_REVISION_REASON);
     EXPECT_EQ(rejectSuccess.Value().comment().content(),
               "Please fix unit tests!");
+
+    const std::string_view reason = "Fix tests (details omitted)";
+    auto rejectView = _client->RejectTask(1, reason.substr(0, 9));
+    ASSERT_TRUE(rejectView.HasValue());
+    EXPECT_EQ(rejectView.Value().comment().content(), "Fix tests");
+
+    auto rejectOwned = _client->RejectTask(1, std::string("Fix formatting"));
+    ASSERT_TRUE(rejectOwned.HasValue());
+    EXPECT_EQ(rejectOwned.Value().comment().content(), "Fix formatting");
 }
 
 TEST_F(BackendClientTest, PeriodicHealthCheckerLifecycle) {
@@ -442,8 +444,8 @@ TEST_F(BackendClientTest, PeriodicHealthCheckerLifecycle) {
 
     HealthChecker checker(*_client, std::chrono::milliseconds(50),
                           [&](bool serving) {
+                              lastServingState.store(serving);
                               healthCheckCount++;
-                              return serving;
                           });
 
     checker.Start();

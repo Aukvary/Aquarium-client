@@ -426,21 +426,8 @@ Common::DetachedTask MainScreen::HandleDeleteProject(std::string server,
         co_return;
     }
 
-    Common::Result<bool> res(Common::AppError{
-        .code = Common::AppErrorCode::INTERNAL_ERROR,
-        .message = "Client unavailable",
-        .details = "",
-    });
-
-    if (_backendClient.GetTargetServer() ==
-        "custom_channel") { // TODO(aukvary): сделать отдельной константой или
-                            // через std::variant<std::string, что-то другое>
-        _backendClient.SetAuthToken(entry.authToken);
-        res = _backendClient.DeleteUser(entry.userId);
-    } else {
-        Grpc::BackendClient deleteClient(server, entry.authToken);
-        res = deleteClient.DeleteUser(entry.userId);
-    }
+    Grpc::BackendClient deleteClient(server, entry.authToken);
+    auto res = deleteClient.DeleteUser(entry.userId);
 
     co_await _executor.Ui();
     if (_executor.IsStopped()) {
