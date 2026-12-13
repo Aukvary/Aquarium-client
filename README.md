@@ -84,7 +84,6 @@ sudo cmake --install build --prefix /usr/local
 
 Если флаги командной строки не заданы, клиент проверяет переменные окружения:
 - `AQUARIUM_SERVER` — адрес сервера (`host:port`)
-- `AQUARIUM_TOKEN` — токен аутентификации
 - `XDG_CONFIG_HOME` — базовая директория для хранения конфигурации
 
 > [!TIP]
