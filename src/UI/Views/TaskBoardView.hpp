@@ -171,7 +171,7 @@ CreateTaskBoardView(const State::AppState& state,
             });
     };
 
-    Components::TaskDetailsCallbacks detailsCallbacks{
+    static Components::TaskDetailsCallbacks detailsCallbacks{
         .onPassTask =
             [updateTaskStatus](std::int64_t taskId) {
                 updateTaskStatus(taskId, TaskStatus::COMPLETE);
@@ -249,7 +249,7 @@ CreateTaskBoardView(const State::AppState& state,
         },
     };
     auto detailsPane =
-        Components::CreateTaskDetailsPane(state, detailsCallbacks);
+        Components::CreateTaskDetailsPane(state, &detailsCallbacks);
 
     Components::RemarksCallbacks remarksCallbacks{
         .onAddComment = [&state, dispatch, &client, &executor](
@@ -285,7 +285,8 @@ CreateTaskBoardView(const State::AppState& state,
                 });
         },
     };
-    auto remarksPane = Components::CreateRemarksPane(state, remarksCallbacks);
+    auto remarksPane =
+        Components::CreateRemarksPane(state, std::move(remarksCallbacks));
 
     auto leftContainer =
         ftxui::Container::Vertical({btnScopeToggle, filterBar, searchField});

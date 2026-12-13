@@ -1,4 +1,4 @@
-#include "TaskDetailsPane.hpp"
+#include "./TaskDetailsPane.hpp"
 
 #include "Common/TimeUtils.hpp"
 #include "UI/UIHelpers.hpp"
@@ -7,41 +7,43 @@
 #include <ftxui/dom/elements.hpp>
 #include <memory>
 #include <string>
-#include <utility>
 
 namespace Aquarium::UI::Components {
 
 using namespace ftxui;
 
 Component CreateTaskDetailsPane(const State::AppState& state,
-                                TaskDetailsCallbacks callbacks) {
-    auto cb = std::make_shared<TaskDetailsCallbacks>(std::move(callbacks));
+                                const TaskDetailsCallbacks* callbacks) {
+    static const TaskDetailsCallbacks kEmptyCallbacks{};
 
-    auto btnPass = Button("Pass", [&state, cb] {
+    if (!callbacks) {
+        callbacks = &kEmptyCallbacks;
+    }
+    auto btnPass = Button("Pass", [&state, callbacks] {
         auto task = state.GetSelectedTask();
-        if (task != nullptr && cb->onPassTask) {
-            cb->onPassTask(task->id());
+        if (task && callbacks->onPassTask) {
+            callbacks->onPassTask(task->id());
         }
     });
 
-    auto btnToggleArchive = Button("Toggle Archive", [&state, cb] {
+    auto btnToggleArchive = Button("Toggle Archive", [&state, callbacks] {
         auto task = state.GetSelectedTask();
-        if (task != nullptr && cb->onToggleArchive) {
-            cb->onToggleArchive(task->id());
+        if (task && callbacks->onToggleArchive) {
+            callbacks->onToggleArchive(task->id());
         }
     });
 
-    auto btnAssign = Button("Assign Worker", [&state, cb] {
+    auto btnAssign = Button("Assign Worker", [&state, callbacks] {
         auto task = state.GetSelectedTask();
-        if (task != nullptr && cb->onAssignWorker) {
-            cb->onAssignWorker(task->id());
+        if (task && callbacks->onAssignWorker) {
+            callbacks->onAssignWorker(task->id());
         }
     });
 
-    auto btnDelete = Button("Delete", [&state, cb] {
+    auto btnDelete = Button("Delete", [&state, callbacks] {
         auto task = state.GetSelectedTask();
-        if (task != nullptr && cb->onDeleteTask) {
-            cb->onDeleteTask(task->id());
+        if (task && callbacks->onDeleteTask) {
+            callbacks->onDeleteTask(task->id());
         }
     });
 

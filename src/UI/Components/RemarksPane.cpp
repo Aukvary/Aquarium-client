@@ -42,11 +42,12 @@ struct RemarksScrollState {
 };
 
 class ScrollFrameNode : public Node {
+private:
+    RemarksScrollState& _scrollState;
+
 public:
-    ScrollFrameNode(Element child,
-                    std::shared_ptr<RemarksScrollState> scrollState)
-        : Node(Elements{std::move(child)}),
-          _scrollState(std::move(scrollState)) {}
+    ScrollFrameNode(Element child, RemarksScrollState& scrollState)
+        : Node(Elements{std::move(child)}), _scrollState(scrollState) {}
 
     void ComputeRequirement() override {
         Node::ComputeRequirement();
@@ -59,13 +60,13 @@ public:
         const int contentHeight = std::max(requirement_.min_y, viewportHeight);
         const int maxOffset = std::max(0, contentHeight - viewportHeight);
 
-        _scrollState->viewportHeight = viewportHeight;
-        _scrollState->maxOffset = maxOffset;
-        _scrollState->offset = std::clamp(_scrollState->offset, 0, maxOffset);
-        _scrollState->viewportBox = box;
+        _scrollState.viewportHeight = viewportHeight;
+        _scrollState.maxOffset = maxOffset;
+        _scrollState.offset = std::clamp(_scrollState.offset, 0, maxOffset);
+        _scrollState.viewportBox = box;
 
         Box childBox = box;
-        childBox.y_min = box.y_min - _scrollState->offset;
+        childBox.y_min = box.y_min - _scrollState.offset;
         childBox.y_max = childBox.y_min + contentHeight;
         children_[0]->SetBox(childBox);
     }
@@ -75,9 +76,6 @@ public:
                                      Box::Intersection(box_, screen.stencil));
         children_[0]->Render(screen);
     }
-
-private:
-    std::shared_ptr<RemarksScrollState> _scrollState;
 };
 
 Element BuildCommentElement(const State::AppState& state,
@@ -127,10 +125,43 @@ Element BuildCommentElement(const State::AppState& state,
 }
 
 class RemarksFeedComponent : public ComponentBase {
+private:
+    const State::AppState& _state;
+    RemarksScrollState _scrollState;
+
+    void SyncScrollOnDataChange() {
+        const std::optional<std::int64_t> topCommentId =
+            _state.activeComments.empty()
+                ? std::nullopt
+                : std::make_optional(_state.activeComments.back().id());
+
+        if (_scrollState.lastTaskId != _state.selectedTaskId) {
+            _scrollState.offset = 0;
+            _scrollState.lastTaskId = _state.selectedTaskId;
+            _scrollState.lastCommentCount = _state.activeComments.size();
+            _scrollState.lastTopCommentId = topCommentId;
+            return;
+        }
+
+        if (_state.activeComments.size() != _scrollState.lastCommentCount ||
+            topCommentId != _scrollState.lastTopCommentId) {
+            if (_state.activeComments.size() > _scrollState.lastCommentCount ||
+                (topCommentId.has_value() &&
+                 topCommentId != _scrollState.lastTopCommentId)) {
+                _scrollState.offset = 0;
+            }
+            _scrollState.lastCommentCount = _state.activeComments.size();
+            _scrollState.lastTopCommentId = topCommentId;
+        }
+    }
+
 public:
-    RemarksFeedComponent(const State::AppState& state,
-                         std::shared_ptr<RemarksScrollState> scrollState)
-        : _state(state), _scrollState(std::move(scrollState)) {}
+    RemarksFeedComponent(const State::AppState& state) : _state(state) {}
+
+    [[nodiscard]]
+    RemarksScrollState& GetScrollState() {
+        return _scrollState;
+    }
 
     [[nodiscard]]
     bool Focusable() const override {
@@ -170,19 +201,19 @@ public:
         }
 
         if (event.is_mouse()) {
-            if (!_scrollState->viewportBox.Contain(event.mouse().x,
-                                                   event.mouse().y)) {
+            if (!_scrollState.viewportBox.Contain(event.mouse().x,
+                                                  event.mouse().y)) {
                 return false;
             }
             if (event.mouse().button == Mouse::WheelUp) {
-                _scrollState->offset =
-                    std::max(0, _scrollState->offset - kWheelScrollStep);
+                _scrollState.offset =
+                    std::max(0, _scrollState.offset - kWheelScrollStep);
                 return true;
             }
             if (event.mouse().button == Mouse::WheelDown) {
-                _scrollState->offset =
-                    std::min(_scrollState->maxOffset,
-                             _scrollState->offset + kWheelScrollStep);
+                _scrollState.offset =
+                    std::min(_scrollState.maxOffset,
+                             _scrollState.offset + kWheelScrollStep);
                 return true;
             }
             if (event.mouse().button == Mouse::Left &&
@@ -198,94 +229,64 @@ public:
         }
 
         if (event == Event::ArrowUp || event == Event::Character('k')) {
-            _scrollState->offset = std::max(0, _scrollState->offset - 1);
+            _scrollState.offset = std::max(0, _scrollState.offset - 1);
             return true;
         }
         if (event == Event::ArrowDown || event == Event::Character('j')) {
-            _scrollState->offset =
-                std::min(_scrollState->maxOffset, _scrollState->offset + 1);
+            _scrollState.offset =
+                std::min(_scrollState.maxOffset, _scrollState.offset + 1);
             return true;
         }
         if (event == Event::PageUp) {
-            const int step = std::max(1, _scrollState->viewportHeight - 1);
-            _scrollState->offset = std::max(0, _scrollState->offset - step);
+            const int step = std::max(1, _scrollState.viewportHeight - 1);
+            _scrollState.offset = std::max(0, _scrollState.offset - step);
             return true;
         }
         if (event == Event::PageDown) {
-            const int step = std::max(1, _scrollState->viewportHeight - 1);
-            _scrollState->offset =
-                std::min(_scrollState->maxOffset, _scrollState->offset + step);
+            const int step = std::max(1, _scrollState.viewportHeight - 1);
+            _scrollState.offset =
+                std::min(_scrollState.maxOffset, _scrollState.offset + step);
             return true;
         }
         if (event == Event::Home || event == Event::Character('g')) {
-            _scrollState->offset = 0;
+            _scrollState.offset = 0;
             return true;
         }
         if (event == Event::End || event == Event::Character('G')) {
-            _scrollState->offset = _scrollState->maxOffset;
+            _scrollState.offset = _scrollState.maxOffset;
             return true;
         }
 
         return false;
     }
-
-private:
-    void SyncScrollOnDataChange() {
-        const std::optional<std::int64_t> topCommentId =
-            _state.activeComments.empty()
-                ? std::nullopt
-                : std::make_optional(_state.activeComments.back().id());
-
-        if (_scrollState->lastTaskId != _state.selectedTaskId) {
-            _scrollState->offset = 0;
-            _scrollState->lastTaskId = _state.selectedTaskId;
-            _scrollState->lastCommentCount = _state.activeComments.size();
-            _scrollState->lastTopCommentId = topCommentId;
-            return;
-        }
-
-        if (_state.activeComments.size() != _scrollState->lastCommentCount ||
-            topCommentId != _scrollState->lastTopCommentId) {
-            if (_state.activeComments.size() > _scrollState->lastCommentCount ||
-                (topCommentId.has_value() &&
-                 topCommentId != _scrollState->lastTopCommentId)) {
-                _scrollState->offset = 0;
-            }
-            _scrollState->lastCommentCount = _state.activeComments.size();
-            _scrollState->lastTopCommentId = topCommentId;
-        }
-    }
-
-    const State::AppState& _state;
-    std::shared_ptr<RemarksScrollState> _scrollState;
 };
 
 } // namespace
 
 Component CreateRemarksPane(const State::AppState& state,
-                            RemarksCallbacks callbacks) {
+                            RemarksCallbacks&& callbacks) {
     auto inputModel = std::make_shared<std::string>();
-    auto scrollState = std::make_shared<RemarksScrollState>();
+    auto feedComponent = Make<RemarksFeedComponent>(state);
 
     InputOption inputOpt;
     inputOpt.multiline = false;
 
     auto inputField = Input(inputModel.get(), "Type remark...", inputOpt);
 
-    auto sendAction = [&state, callbacks, inputModel, scrollState] {
+    auto sendAction = [&state, callbacks = std::move(callbacks), inputModel,
+                       scrollState =
+                           feedComponent->GetScrollState()]() mutable {
         if (inputModel->empty() || !state.selectedTaskId.has_value()) {
             return;
         }
         if (callbacks.onAddComment) {
             callbacks.onAddComment(*state.selectedTaskId, *inputModel);
             inputModel->clear();
-            scrollState->offset = 0;
+            scrollState.offset = 0;
         }
     };
 
     auto btnSend = Button("Send", sendAction);
-
-    auto feedComponent = Make<RemarksFeedComponent>(state, scrollState);
 
     auto bottomContainer = Container::Horizontal({
         inputField,
@@ -331,13 +332,14 @@ Component CreateRemarksPane(const State::AppState& state,
                    border;
         });
 
-    return CatchEvent(renderer, [sendAction, bottomContainer](Event event) {
-        if (event == Event::Return && bottomContainer->Focused()) {
-            sendAction();
-            return true;
-        }
-        return false;
-    });
+    return CatchEvent(
+        renderer, [sendAction, bottomContainer](Event event) mutable {
+            if (event == Event::Return && bottomContainer->Focused()) {
+                sendAction();
+                return true;
+            }
+            return false;
+        });
 }
 
 } // namespace Aquarium::UI::Components

@@ -233,7 +233,8 @@ Component CreateReviewView(const State::AppState& state,
                 });
         },
     };
-    auto remarksPane = Components::CreateRemarksPane(state, remarksCallbacks);
+    auto remarksPane =
+        Components::CreateRemarksPane(state, std::move(remarksCallbacks));
 
     auto reviewActionsContainer = Container::Vertical({
         btnApprove,

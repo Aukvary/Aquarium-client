@@ -130,7 +130,7 @@ TEST(UiComponentsTest, TaskDetailsPaneRendersSelectedTask) {
     bool workerAssigned = false;
     bool taskDeleted = false;
 
-    Components::TaskDetailsCallbacks callbacks{
+    static Components::TaskDetailsCallbacks callbacks{
         .onPassTask =
             [&](std::int64_t id) {
                 EXPECT_EQ(id, 42);
@@ -153,7 +153,7 @@ TEST(UiComponentsTest, TaskDetailsPaneRendersSelectedTask) {
             },
     };
 
-    auto comp = Components::CreateTaskDetailsPane(state, callbacks);
+    auto comp = Components::CreateTaskDetailsPane(state, &callbacks);
     auto elem = comp->Render();
     auto screen = Screen::Create(Dimension::Fixed(80), Dimension::Fixed(20));
     Render(screen, elem);
@@ -219,7 +219,7 @@ TEST(UiComponentsTest, RemarksPaneRendersCategorizedFeed) {
             },
     };
 
-    auto comp = Components::CreateRemarksPane(state, callbacks);
+    auto comp = Components::CreateRemarksPane(state, std::move(callbacks));
     auto elem = comp->Render();
     auto screen = Screen::Create(Dimension::Fixed(80), Dimension::Fixed(20));
     Render(screen, elem);
@@ -232,7 +232,6 @@ TEST(UiComponentsTest, RemarksPaneRendersCategorizedFeed) {
     EXPECT_NE(rendered.find("Fix compilation errors!"), std::string::npos);
     EXPECT_NE(rendered.find("Send"), std::string::npos);
 
-    // Newer remark (c2) must be rendered above older remark (c1).
     auto posNewer = rendered.find("Fix compilation errors!");
     auto posOlder = rendered.find("General comment text");
     ASSERT_NE(posNewer, std::string::npos);
@@ -253,7 +252,7 @@ TEST(UiComponentsTest, RemarksPaneSupportsScrollingAndResetsOnNewRemark) {
         state.activeComments.push_back(c);
     }
 
-    auto comp = Components::CreateRemarksPane(state);
+    auto comp = Components::CreateRemarksPane(state, {});
     auto screen = Screen::Create(Dimension::Fixed(60), Dimension::Fixed(16));
     Render(screen, comp->Render());
     std::string rendered = screen.ToString();

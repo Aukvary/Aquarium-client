@@ -281,7 +281,7 @@ Common::DetachedTask MainScreen::FetchInitialData() {
         co_return;
     }
 
-    auto usersRes = co_await _backendClient.GetAllUsers();
+    auto usersRes = _backendClient.GetAllUsers();
     if (_executor.IsStopped() || generation != _sessionGeneration.load()) {
         co_return;
     }

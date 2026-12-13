@@ -118,7 +118,6 @@ add_library(
   src/UI/Components/TaskDetailsPane.cpp
   src/UI/Components/RemarksPane.cpp
   src/UI/NavigationSidebar.cpp
-  src/UI/Views/ReviewView.cpp
   src/UI/Views/AuthModal.cpp
   src/UI/Views/ProjectModal.cpp
   src/UI/MainScreen.cpp)

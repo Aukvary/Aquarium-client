@@ -115,6 +115,9 @@ public:
 
 private:
     class PendingHandle {
+    private:
+        std::coroutine_handle<> _handle;
+
     public:
         explicit PendingHandle(std::coroutine_handle<> handle = {}) noexcept
             : _handle(handle) {}
@@ -123,7 +126,6 @@ private:
             : _handle(std::exchange(other._handle, {})) {}
 
         PendingHandle& operator=(PendingHandle&& other) noexcept {
-            PendingHandle previous(std::move(*this));
             _handle = std::exchange(other._handle, {});
             return *this;
         }
@@ -139,9 +141,6 @@ private:
                 handle.resume();
             }
         }
-
-    private:
-        std::coroutine_handle<> _handle;
     };
 
     UiPoster _uiPoster;

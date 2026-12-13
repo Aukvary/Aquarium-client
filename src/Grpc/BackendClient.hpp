@@ -21,7 +21,6 @@ namespace Aquarium::Grpc {
 using Common::AppError;
 using Common::AppErrorCode;
 using Common::Result;
-using Common::Task;
 
 struct GetTasksFilter {
     std::optional<aquarium::api::TaskStatus> status;
@@ -89,7 +88,7 @@ public:
     Health(std::chrono::milliseconds timeout = std::chrono::milliseconds(3000));
 
     [[nodiscard]]
-    Task<Result<std::vector<aquarium::api::User>>> GetAllUsers();
+    Result<std::vector<aquarium::api::User>> GetAllUsers();
     [[nodiscard]]
     Result<aquarium::api::User> GetUser(std::int64_t userId);
     [[nodiscard]]

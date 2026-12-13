@@ -19,6 +19,7 @@
 #include <TaskStoreService.grpc.pb.h>
 #include <thread>
 #include <UserStoreService.grpc.pb.h>
+#include <utility>
 #include <UtilsService.grpc.pb.h>
 #include <vector>
 
@@ -332,20 +333,17 @@ TEST_F(BackendClientTest, HealthRpc) {
 }
 
 TEST_F(BackendClientTest, UserStoreOperationsAndAuthHeader) {
-    // 1. GetAllUsers with valid token
-    auto usersResult = _client->GetAllUsers().Get();
+    auto usersResult = _client->GetAllUsers();
     ASSERT_TRUE(usersResult.HasValue());
     EXPECT_EQ(usersResult.Value().size(), 2);
     EXPECT_EQ(usersResult.Value()[0].name(), "alice");
 
-    // 2. GetAllUsers with bad token returns UNAUTHENTICATED
     _client->SetAuthToken("wrong_token");
-    auto failUsers = _client->GetAllUsers().Get();
+    auto failUsers = _client->GetAllUsers();
     EXPECT_FALSE(failUsers.HasValue());
     EXPECT_TRUE(failUsers.Error().IsAuthError());
     _client->SetAuthToken("valid_token");
 
-    // 3. GetUser success & not found
     auto user1 = _client->GetUser(1);
     ASSERT_TRUE(user1.HasValue());
     EXPECT_EQ(user1.Value().id(), 1);
@@ -354,7 +352,6 @@ TEST_F(BackendClientTest, UserStoreOperationsAndAuthHeader) {
     EXPECT_FALSE(user404.HasValue());
     EXPECT_TRUE(user404.Error().IsNotFound());
 
-    // 4. AddUser with invite key
     auto addFail = _client->AddUser("dave", "bad_invite");
     EXPECT_FALSE(addFail.HasValue());
     EXPECT_TRUE(addFail.Error().IsPermissionDenied());
@@ -365,12 +362,10 @@ TEST_F(BackendClientTest, UserStoreOperationsAndAuthHeader) {
     EXPECT_EQ(addSuccess.Value().id(), 42);
     EXPECT_EQ(addSuccess.Value().key(), "generated_token_hex_42");
 
-    // 5. UpdateUser
     auto updated = _client->UpdateUser(42, "dave_updated");
     ASSERT_TRUE(updated.HasValue());
     EXPECT_EQ(updated.Value().name(), "dave_updated");
 
-    // 6. DeleteUser
     EXPECT_FALSE(_client->DeleteUser(1).HasValue());
     auto deleteOk = _client->DeleteUser(42);
     ASSERT_TRUE(deleteOk.HasValue());
@@ -569,8 +564,6 @@ TEST_F(BackendClientTest, TaskBoardScrollFetchesCommentsAsynchronously) {
     auto view =
         UI::Views::CreateTaskBoardView(state, dispatch, *_client, executor);
 
-    // Pressing 'j' must immediately select task #2 without blocking the UI
-    // thread and then asynchronously load comments in the background.
     EXPECT_TRUE(view->OnEvent(ftxui::Event::Character('j')));
     EXPECT_EQ(state.selectedTaskId, 2);
 

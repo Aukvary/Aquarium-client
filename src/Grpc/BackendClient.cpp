@@ -227,10 +227,10 @@ BackendClient::Health(std::chrono::milliseconds timeout) {
     return Result<aquarium::api::HealthResponse>(std::move(response));
 }
 
-Task<Result<std::vector<aquarium::api::User>>> BackendClient::GetAllUsers() {
+Result<std::vector<aquarium::api::User>> BackendClient::GetAllUsers() {
     auto stub = GetUserStub();
     if (!stub) {
-        co_return Result<std::vector<aquarium::api::User>>(
+        return Result<std::vector<aquarium::api::User>>(
             AppError{.code = AppErrorCode::UNAVAILABLE,
                      .message = "Offline or client missing.",
                      .details = ""});
@@ -242,11 +242,10 @@ Task<Result<std::vector<aquarium::api::User>>> BackendClient::GetAllUsers() {
 
     grpc::Status status = stub->GetAll(&context, request, &response);
     if (!status.ok()) {
-        co_return Result<std::vector<aquarium::api::User>>(
-            MapGrpcStatus(status));
+        return Result<std::vector<aquarium::api::User>>(MapGrpcStatus(status));
     }
 
-    co_return Result<std::vector<aquarium::api::User>>{
+    return Result<std::vector<aquarium::api::User>>{
         {response.users().begin(), response.users().end()}};
 }
 

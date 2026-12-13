@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cstdint>
-#include <cstdlib>
+#include <exception>
 #include <filesystem>
 #include <iostream>
 #include <nlohmann/json.hpp>
@@ -36,7 +36,8 @@ struct ClientConfig {
     std::string activeServer{"localhost:50051"};
     std::unordered_map<std::string, ServerEntry> servers;
 
-    [[nodiscard]] std::optional<ServerEntry> GetActiveSession() const;
+    [[nodiscard]]
+    const ServerEntry* GetActiveSession() const;
     void SetActiveSession(const char* server, const ServerEntry& entry);
     void SetActiveSession(std::string_view server, const ServerEntry& entry);
     void SetActiveSession(std::string&& server, const ServerEntry& entry);
@@ -47,17 +48,10 @@ struct ClientConfig {
 void to_json(nlohmann::json& j, const ClientConfig& config);
 void from_json(const nlohmann::json& j, ClientConfig& config);
 
-struct CliOverrides {
-    std::optional<std::string_view> server;
-    std::optional<std::string_view> token;
-    bool showHelp{false};
-};
-
 class ConfigManager {
 private:
     std::filesystem::path _configPath;
     ClientConfig _config;
-    CliOverrides _overrides;
 
 public:
     explicit ConfigManager(
@@ -65,11 +59,6 @@ public:
 
     [[nodiscard]]
     static std::filesystem::path GetDefaultConfigPath();
-    [[nodiscard]]
-    static CliOverrides ParseCommandLine() {
-        CliOverrides overrides;
-        return overrides;
-    }
 
     bool Load();
     bool Save();
@@ -102,7 +91,7 @@ public:
                        "  -s, --server <host:port>  Target server address\n"
                        "  -t, --token <token>       Authentication token\n"
                        "  -h, --help                Show this help message\n";
-                std::exit(0);
+                std::terminate();
             }
         }
 
@@ -123,7 +112,7 @@ public:
     [[nodiscard]]
     std::string GetActiveToken() const;
     [[nodiscard]]
-    std::optional<ServerEntry> GetActiveSession() const;
+    const ServerEntry* GetActiveSession() const;
 
     bool UpdateActiveSession(std::int64_t userId,
                              std::string userName,

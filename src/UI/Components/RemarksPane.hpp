@@ -15,6 +15,6 @@ struct RemarksCallbacks {
 };
 
 ftxui::Component CreateRemarksPane(const State::AppState& state,
-                                   RemarksCallbacks callbacks = {});
+                                   RemarksCallbacks&& callbacks);
 
 } // namespace Aquarium::UI::Components

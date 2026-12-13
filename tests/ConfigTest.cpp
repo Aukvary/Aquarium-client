@@ -1,6 +1,5 @@
 #include "Config/ConfigManager.hpp"
 
-#include <array>
 #include <cstdlib>
 #include <fstream>
 #include <gtest/gtest.h>
@@ -58,7 +57,7 @@ TEST_F(ConfigTest, SerializationAndDeserialization) {
     EXPECT_EQ(deserialized, original);
 
     auto session = deserialized.GetActiveSession();
-    ASSERT_TRUE(session.has_value());
+    ASSERT_TRUE(session);
     EXPECT_EQ(session->userId, 101);
     EXPECT_EQ(session->userName, "charlie");
     EXPECT_EQ(session->authToken, "bearer_token_xyz_999");

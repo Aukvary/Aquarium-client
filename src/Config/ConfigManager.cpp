@@ -28,12 +28,9 @@ void from_json(const nlohmann::json& j, ServerEntry& entry) {
     }
 }
 
-std::optional<ServerEntry> ClientConfig::GetActiveSession() const {
+const ServerEntry* ClientConfig::GetActiveSession() const {
     auto it = servers.find(activeServer);
-    if (it != servers.end()) {
-        return it->second;
-    }
-    return std::nullopt;
+    return it != servers.end() ? &it->second : nullptr;
 }
 
 void ClientConfig::SetActiveSession(std::string&& server,
@@ -170,30 +167,20 @@ std::string ConfigManager::GetActiveServer() const {
 
 std::string ConfigManager::GetActiveToken() const {
     auto session = GetActiveSession();
-    if (session.has_value()) {
+    if (session) {
         return session->authToken;
     }
     return "";
 }
 
-std::optional<ServerEntry> ConfigManager::GetActiveSession() const {
+const ServerEntry* ConfigManager::GetActiveSession() const {
     auto currentServer = GetActiveServer();
     auto it = _config.servers.find(currentServer);
     if (it != _config.servers.end()) {
-        ServerEntry session = it->second;
-        if (_overrides.token.has_value()) {
-            session.authToken = *_overrides.token;
-        }
-        return session;
+        return &it->second;
     }
 
-    if (_overrides.token.has_value()) {
-        ServerEntry session;
-        session.authToken = *_overrides.token;
-        return session;
-    }
-
-    return std::nullopt;
+    return nullptr;
 }
 
 bool ConfigManager::UpdateActiveSession(std::int64_t userId,

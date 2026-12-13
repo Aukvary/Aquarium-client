@@ -19,8 +19,7 @@
 #include <vector>
 
 namespace Aquarium::UI::Views {
-
-// using namespace ftxui;
+using namespace ftxui;
 using aquarium::api::CreateTaskRequest;
 using aquarium::api::TaskStatus;
 

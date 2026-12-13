@@ -15,7 +15,8 @@ struct TaskDetailsCallbacks {
     std::function<void(std::int64_t taskId)> onDeleteTask;
 };
 
-ftxui::Component CreateTaskDetailsPane(const State::AppState& state,
-                                       TaskDetailsCallbacks callbacks = {});
+ftxui::Component
+CreateTaskDetailsPane(const State::AppState& state,
+                      const TaskDetailsCallbacks* callbacks = nullptr);
 
 } // namespace Aquarium::UI::Components
