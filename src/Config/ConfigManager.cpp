@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <optional>
 #include <string_view>
 #include <system_error>
 
@@ -28,9 +29,9 @@ void from_json(const nlohmann::json& j, ServerEntry& entry) {
     }
 }
 
-const ServerEntry* ClientConfig::GetActiveSession() const {
+std::optional<ServerEntry> ClientConfig::GetActiveSession() const {
     auto it = servers.find(activeServer);
-    return it != servers.end() ? &it->second : nullptr;
+    return it != servers.end() ? std::make_optional(it->second) : std::nullopt;
 }
 
 void ClientConfig::SetActiveSession(std::string&& server,
@@ -173,14 +174,11 @@ std::string ConfigManager::GetActiveToken() const {
     return "";
 }
 
-const ServerEntry* ConfigManager::GetActiveSession() const {
+std::optional<ServerEntry> ConfigManager::GetActiveSession() const {
     auto currentServer = GetActiveServer();
     auto it = _config.servers.find(currentServer);
-    if (it != _config.servers.end()) {
-        return &it->second;
-    }
-
-    return nullptr;
+    return it != _config.servers.end() ? std::make_optional(it->second)
+                                       : std::nullopt;
 }
 
 bool ConfigManager::UpdateActiveSession(std::int64_t userId,
@@ -216,8 +214,6 @@ bool ConfigManager::SaveProjectSession(const std::string& server,
                                        std::int64_t userId,
                                        std::string userName,
                                        std::string token) {
-    _overrides.server.reset();
-    _overrides.token.reset();
     _config.activeServer = server;
     _config.servers[server] = ServerEntry{
         .userId = userId,
@@ -231,8 +227,6 @@ bool ConfigManager::SwitchActiveProject(const std::string& server) {
     if (!_config.servers.contains(server)) {
         return false;
     }
-    _overrides.server.reset();
-    _overrides.token.reset();
     _config.activeServer = server;
     return Save();
 }
@@ -241,10 +235,6 @@ bool ConfigManager::RemoveProject(const std::string& server) {
     auto erased = _config.servers.erase(server);
     if (erased == 0) {
         return false;
-    }
-    if (_overrides.server.has_value() && *_overrides.server == server) {
-        _overrides.server.reset();
-        _overrides.token.reset();
     }
     if (_config.activeServer == server) {
         _config.activeServer.clear();

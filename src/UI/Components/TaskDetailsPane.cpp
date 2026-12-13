@@ -77,7 +77,7 @@ Component CreateTaskDetailsPane(const State::AppState& state,
         if (task->workerids_size() == 0) {
             workersStr = "None";
         } else {
-            for (int i = 0; i < task->workerids_size(); ++i) {
+            for (int i = 0; i < task->workerids_size(); i++) {
                 if (i > 0) {
                     workersStr += ", ";
                 }

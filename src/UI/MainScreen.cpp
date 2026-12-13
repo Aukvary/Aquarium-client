@@ -29,7 +29,7 @@ namespace Aquarium::UI {
 namespace {
 using namespace ftxui;
 using State::Action;
-using State::Reducer;
+using State::Reduce;
 using State::ViewType;
 
 class GlobalEventFilter : public ComponentBase {
@@ -227,7 +227,7 @@ void MainScreen::HandleTaskEvent(const aquarium::api::TaskEvent& event) {
 
 void MainScreen::Dispatch(const Action& action) {
     _screen.Post([this, action] {
-        _state = Reducer::Reduce(_state, action);
+        _state = Reduce(_state, action);
         _showAuthModal = (_state.activeModal == State::ModalType::AuthModal);
         _showProjectModal =
             (_state.activeModal == State::ModalType::ProjectModal);
@@ -335,7 +335,7 @@ void MainScreen::ExitToProjectSelector() {
         return;
     }
 
-    ++_sessionGeneration;
+    _sessionGeneration++;
     _projectModalError.clear();
 
     _healthChecker.Stop();
@@ -355,8 +355,7 @@ void MainScreen::HandleSelectProject(const std::string& server) {
         });
         return;
     }
-
-    ++_sessionGeneration;
+    _sessionGeneration++;
     _healthChecker.Stop();
     _eventSubscriber.Stop();
 
@@ -441,7 +440,7 @@ Common::DetachedTask MainScreen::HandleDeleteProject(std::string server,
             _configManager.RemoveProject(server);
             _projectModalError.clear();
 
-            _state = Reducer::Reduce(
+            _state = Reduce(
                 _state,
                 State::ShowToastAction{
                     .message = "Project '" + server +
@@ -458,7 +457,7 @@ Common::DetachedTask MainScreen::HandleDeleteProject(std::string server,
                 _configManager.RemoveProject(server);
                 _projectModalError.clear();
 
-                _state = Reducer::Reduce(
+                _state = Reduce(
                     _state,
                     State::ShowToastAction{
                         .message = "Project '" + server +
@@ -471,7 +470,7 @@ Common::DetachedTask MainScreen::HandleDeleteProject(std::string server,
                 _projectModalError =
                     "Failed to delete user from server: " + err.message;
 
-                _state = Reducer::Reduce(
+                _state = Reduce(
                     _state, State::ShowToastAction{
                                 .message = _projectModalError,
                                 .severity = State::ToastSeverity::Error,

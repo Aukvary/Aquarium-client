@@ -303,7 +303,7 @@ CreateTaskBoardView(const State::AppState& state,
                         selectTaskAndFetchComments] {
             ftxui::Elements filterElements;
             filterElements.reserve(kFilters.size());
-            for (size_t i = 0; i < kFilters.size(); ++i) {
+            for (size_t i = 0; i < kFilters.size(); i++) {
                 const auto& [name, statusOpt] = kFilters[i];
                 bool isActive = state.filter.statusFilter == statusOpt;
                 auto btnElem = filterBar->ChildAt(i)->Render();
@@ -426,7 +426,7 @@ CreateTaskBoardView(const State::AppState& state,
 
         if (event == ftxui::Event::Character('f')) {
             size_t currentIndex = 0;
-            for (size_t i = 0; i < kFilters.size(); ++i) {
+            for (size_t i = 0; i < kFilters.size(); i++) {
                 if (state.filter.statusFilter == kFilters[i].second) {
                     currentIndex = i;
                     break;
@@ -442,7 +442,7 @@ CreateTaskBoardView(const State::AppState& state,
             auto tasks = state.GetFilteredTasks();
             if (!tasks.empty()) {
                 int currentIndex = -1;
-                for (size_t i = 0; i < tasks.size(); ++i) {
+                for (size_t i = 0; i < tasks.size(); i++) {
                     if (state.selectedTaskId.has_value() &&
                         tasks[i]->id() == *state.selectedTaskId) {
                         currentIndex = static_cast<int>(i);
@@ -461,7 +461,7 @@ CreateTaskBoardView(const State::AppState& state,
             auto tasks = state.GetFilteredTasks();
             if (!tasks.empty()) {
                 int currentIndex = 0;
-                for (size_t i = 0; i < tasks.size(); ++i) {
+                for (size_t i = 0; i < tasks.size(); i++) {
                     if (state.selectedTaskId.has_value() &&
                         tasks[i]->id() == *state.selectedTaskId) {
                         currentIndex = static_cast<int>(i);

@@ -37,7 +37,7 @@ struct ClientConfig {
     std::unordered_map<std::string, ServerEntry> servers;
 
     [[nodiscard]]
-    const ServerEntry* GetActiveSession() const;
+    std::optional<ServerEntry> GetActiveSession() const;
     void SetActiveSession(const char* server, const ServerEntry& entry);
     void SetActiveSession(std::string_view server, const ServerEntry& entry);
     void SetActiveSession(std::string&& server, const ServerEntry& entry);
@@ -70,17 +70,17 @@ public:
         std::optional<std::string_view> token;
         bool hasChanged{false};
         for (auto it = std::ranges::begin(args); it != std::ranges::end(args);
-             ++it) {
+             it++) {
 
             std::string_view arg = *it;
             if (arg == "--server" || arg == "-s") {
-                if (++it == std::ranges::end(args)) {
+                if (it++ == std::ranges::end(args)) {
                     break;
                 }
                 _config.activeServer = *it;
                 hasChanged = true;
             } else if (arg == "--token" || arg == "-t") {
-                if (++it == std::ranges::end(args)) {
+                if (it++ == std::ranges::end(args)) {
                     break;
                 }
                 hasChanged = true;
@@ -112,7 +112,7 @@ public:
     [[nodiscard]]
     std::string GetActiveToken() const;
     [[nodiscard]]
-    const ServerEntry* GetActiveSession() const;
+    std::optional<ServerEntry> GetActiveSession() const;
 
     bool UpdateActiveSession(std::int64_t userId,
                              std::string userName,

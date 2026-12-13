@@ -126,6 +126,8 @@ private:
             : _handle(std::exchange(other._handle, {})) {}
 
         PendingHandle& operator=(PendingHandle&& other) noexcept {
+            if (_handle)
+                _handle.destroy();
             _handle = std::exchange(other._handle, {});
             return *this;
         }
@@ -182,7 +184,7 @@ private:
             }
             const auto tail = (_uiHead + _uiSize) % _uiQueue.size();
             _uiQueue[tail] = PendingHandle(handle);
-            ++_uiSize;
+            _uiSize++;
         }
 
         _uiPoster([this] { DrainUiQueue(); });

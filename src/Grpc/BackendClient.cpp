@@ -503,7 +503,7 @@ BackendClient::GetComments(std::int64_t taskId) {
 
     std::vector<aquarium::api::Comment> comments;
     comments.reserve(response.comments_size());
-    for (int i = 0; i < response.comments_size(); ++i) {
+    for (int i = 0; i < response.comments_size(); i++) {
         comments.push_back(response.comments(i));
     }
     return Result<std::vector<aquarium::api::Comment>>(std::move(comments));

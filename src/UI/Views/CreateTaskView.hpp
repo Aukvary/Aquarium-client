@@ -13,6 +13,7 @@
 #include <ftxui/dom/elements.hpp>
 #include <functional>
 #include <memory>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -208,12 +209,13 @@ CreateCreateTaskView(const State::AppState& state,
             usersSummary += "None";
         } else {
             usersSummary.reserve(usersSummary.size() + state.users.size() * 16);
-            for (size_t i = 0; i < state.users.size(); ++i) {
-                if (i > 0) {
-                    usersSummary += ", ";
-                }
-                usersSummary += "[" + std::to_string(state.users[i].id()) +
-                                "] " + state.users[i].name();
+
+            usersSummary += "[" + std::to_string(state.users[0].id()) + "] " +
+                            state.users[0].name();
+            for (auto& user : state.users | std::ranges::views::drop(1)) {
+                usersSummary += ", ";
+                usersSummary +=
+                    "[" + std::to_string(user.id()) + "] " + user.name();
             }
         }
 

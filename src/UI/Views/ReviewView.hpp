@@ -27,16 +27,6 @@ using aquarium::api::Task;
 using aquarium::api::TaskStatus;
 
 std::vector<const Task*> GetReviewTasks(const State::AppState& state) {
-    constexpr std::size_t kLinearDedupThreshold = 64;
-    const bool useLinearDedup = state.tasks.size() <= kLinearDedupThreshold;
-    std::vector<const Task*> result;
-    result.reserve(state.tasks.size());
-
-    std::unordered_set<std::int64_t> seenIds;
-    if (!useLinearDedup) {
-        seenIds.reserve(state.tasks.size());
-    }
-
     auto tasks = state.tasks | std::views::filter([&state](const auto& task) {
                      return task.status() == TaskStatus::IN_REVIEW &&
                             (!state.filter.onlyMyTasks ||
@@ -44,23 +34,7 @@ std::vector<const Task*> GetReviewTasks(const State::AppState& state) {
                  }) |
                  std::views::transform([](const auto& task) { return &task; });
 
-    for (const auto* task : tasks) {
-        const auto id = task->id();
-
-        const bool isDuplicate =
-            useLinearDedup
-                ? std::ranges::any_of(result,
-                                      [id](const auto* existing) {
-                                          return existing->id() == id;
-                                      })
-                : !seenIds.insert(id).second;
-
-        if (!isDuplicate) {
-            result.push_back(task);
-        }
-    }
-
-    return result;
+    return {tasks.begin(), tasks.end()};
 }
 
 struct ReviewFormState {
@@ -69,10 +43,12 @@ struct ReviewFormState {
 };
 
 template <std::size_t SIZE>
-Component CreateReviewView(const State::AppState& state,
-                           std::function<void(const State::Action&)> dispatch,
-                           Grpc::BackendClient& client,
-                           Common::CoroutineExecutor<SIZE>& executor) {
+Component CreateReviewView(
+    const State::AppState& state,
+    std::function<void(const State::Action&)> dispatch,
+    Grpc::BackendClient& client,
+    Common::CoroutineExecutor<SIZE>& executor
+) {
     auto commentFetchSeq = std::make_shared<std::atomic<std::uint64_t>>(0);
     auto selectTaskAndFetchComments =
         [dispatch, &client, &executor,
@@ -96,14 +72,17 @@ Component CreateReviewView(const State::AppState& state,
         }
         commentsRes.Match(
             [&dispatch, taskId](const auto& value) {
-                dispatch(State::CommentsLoadedAction{
-                    .taskId = taskId,
-                    .comments = std::move(value),
-                });
+                dispatch(
+                    State::CommentsLoadedAction{
+                        .taskId = taskId,
+                        .comments = std::move(value),
+                    }
+                );
             },
             [&dispatch](const auto&) {
                 dispatch(State::SetLoadingCommentsAction{false});
-            });
+            }
+        );
     };
 
     auto detailsPane = Components::CreateTaskDetailsPane(state);
@@ -134,19 +113,25 @@ Component CreateReviewView(const State::AppState& state,
             }
             res.Match(
                 [&dispatch, taskId](const auto&) {
-                    dispatch(State::TaskStatusChangedAction{
-                        .taskId = taskId,
-                        .newStatus = TaskStatus::VERIFIED,
-                    });
+                    dispatch(
+                        State::TaskStatusChangedAction{
+                            .taskId = taskId,
+                            .newStatus = TaskStatus::VERIFIED,
+                        }
+                    );
                 },
                 [&dispatch](const auto& err) {
-                    dispatch(State::ShowToastAction{
-                        .message = "Failed to approve: " + err.message,
-                        .severity = State::ToastSeverity::Error,
-                    });
-                });
+                    dispatch(
+                        State::ShowToastAction{
+                            .message = "Failed to approve: " + err.message,
+                            .severity = State::ToastSeverity::Error,
+                        }
+                    );
+                }
+            );
         },
-        ButtonOption::Simple());
+        ButtonOption::Simple()
+    );
 
     auto btnReject = Button(
         "✗ Reject with Reason",
@@ -158,10 +143,13 @@ Component CreateReviewView(const State::AppState& state,
             }
             if (formState->revisionReason.empty()) {
                 formState->reasonError = "Revision reason is mandatory.";
-                dispatch(State::ShowToastAction{
-                    .message = "Cannot reject: revision reason is required.",
-                    .severity = State::ToastSeverity::Warning,
-                });
+                dispatch(
+                    State::ShowToastAction{
+                        .message =
+                            "Cannot reject: revision reason is required.",
+                        .severity = State::ToastSeverity::Warning,
+                    }
+                );
                 co_return;
             }
             formState->reasonError.clear();
@@ -179,30 +167,39 @@ Component CreateReviewView(const State::AppState& state,
 
             res.Match(
                 [&dispatch, formState, taskId](const auto& value) {
-                    dispatch(State::TaskRejectedAction{
-                        .task = value.task(),
-                        .comment = value.comment(),
-                    });
-                    dispatch(State::ShowToastAction{
-                        .message = "Task #" + std::to_string(taskId) +
-                                   " returned to ACTIVE with revision remarks.",
-                        .severity = State::ToastSeverity::Warning,
-                    });
+                    dispatch(
+                        State::TaskRejectedAction{
+                            .task = value.task(),
+                            .comment = value.comment(),
+                        }
+                    );
+                    dispatch(
+                        State::ShowToastAction{
+                            .message =
+                                "Task #" + std::to_string(taskId) +
+                                " returned to ACTIVE with revision remarks.",
+                            .severity = State::ToastSeverity::Warning,
+                        }
+                    );
                     formState->revisionReason.clear();
                 },
                 [&dispatch](const auto& err) {
-                    dispatch(State::ShowToastAction{
-                        .message = "Failed to reject: " + err.message,
-                        .severity = State::ToastSeverity::Error,
-                    });
-                });
+                    dispatch(
+                        State::ShowToastAction{
+                            .message = "Failed to reject: " + err.message,
+                            .severity = State::ToastSeverity::Error,
+                        }
+                    );
+                }
+            );
         },
-        ButtonOption::Simple());
+        ButtonOption::Simple()
+    );
 
     Components::RemarksCallbacks remarksCallbacks{
         .onAddComment = [&state, dispatch, &client, &executor](
-                            std::int64_t taskId,
-                            std::string content) -> Common::DetachedTask {
+                            std::int64_t taskId, std::string content
+                        ) -> Common::DetachedTask {
             const auto authorId = state.session.userId > 0
                                       ? std::make_optional(state.session.userId)
                                       : std::nullopt;
@@ -212,7 +209,8 @@ Component CreateReviewView(const State::AppState& state,
             }
             auto res = client.AddComment(
                 taskId, content, aquarium::api::CommentType::COMMENT_GENERAL,
-                authorId);
+                authorId
+            );
             if (executor.IsStopped()) {
                 co_return;
             }
@@ -220,17 +218,22 @@ Component CreateReviewView(const State::AppState& state,
             res.Match(
                 [&dispatch](const auto& value) {
                     dispatch(State::CommentAddedAction{value});
-                    dispatch(State::ShowToastAction{
-                        .message = "Remark posted.",
-                        .severity = State::ToastSeverity::Success,
-                    });
+                    dispatch(
+                        State::ShowToastAction{
+                            .message = "Remark posted.",
+                            .severity = State::ToastSeverity::Success,
+                        }
+                    );
                 },
                 [&dispatch](const auto& err) {
-                    dispatch(State::ShowToastAction{
-                        .message = err.message,
-                        .severity = State::ToastSeverity::Error,
-                    });
-                });
+                    dispatch(
+                        State::ShowToastAction{
+                            .message = err.message,
+                            .severity = State::ToastSeverity::Error,
+                        }
+                    );
+                }
+            );
         },
     };
     auto remarksPane =
@@ -242,9 +245,9 @@ Component CreateReviewView(const State::AppState& state,
         btnReject,
     });
 
-    auto reviewActionsRenderer =
-        Renderer(reviewActionsContainer, [btnApprove, reasonInput, btnReject,
-                                          formState] {
+    auto reviewActionsRenderer = Renderer(
+        reviewActionsContainer,
+        [btnApprove, reasonInput, btnReject, formState] {
             Elements rows = {
                 text("REVIEW ACTIONS") | bold | color(Color::CyanLight) |
                     center,
@@ -260,8 +263,9 @@ Component CreateReviewView(const State::AppState& state,
             };
 
             if (!formState->reasonError.empty()) {
-                rows.push_back(text(formState->reasonError) |
-                               color(Color::RedLight) | bold);
+                rows.push_back(
+                    text(formState->reasonError) | color(Color::RedLight) | bold
+                );
             }
 
             rows.push_back(hbox({
@@ -271,7 +275,8 @@ Component CreateReviewView(const State::AppState& state,
             }));
 
             return vbox(std::move(rows)) | border;
-        });
+        }
+    );
 
     auto rightContainer = Container::Vertical({
         reviewActionsRenderer,
@@ -293,8 +298,9 @@ Component CreateReviewView(const State::AppState& state,
         auto currentReviewTasks = GetReviewTasks(state);
         Elements taskRows;
         if (currentReviewTasks.empty()) {
-            taskRows.push_back(text("No tasks awaiting review.") | dim |
-                               center);
+            taskRows.push_back(
+                text("No tasks awaiting review.") | dim | center
+            );
         } else {
             taskRows.reserve(currentReviewTasks.size());
             for (const auto* task : currentReviewTasks) {
@@ -313,8 +319,9 @@ Component CreateReviewView(const State::AppState& state,
                 });
 
                 if (isSelected) {
-                    taskRows.push_back(row | color(Color::YellowLight) | bold |
-                                       inverted);
+                    taskRows.push_back(
+                        row | color(Color::YellowLight) | bold | inverted
+                    );
                 } else {
                     taskRows.push_back(row);
                 }
@@ -324,9 +331,11 @@ Component CreateReviewView(const State::AppState& state,
         auto taskListArea = vbox(std::move(taskRows)) | yframe | flex;
 
         return vbox({
-                   text("IN REVIEW (" +
-                        std::to_string(currentReviewTasks.size()) + ")") |
-                       bold | color(Color::YellowLight) | center,
+                   text(
+                       "IN REVIEW (" +
+                       std::to_string(currentReviewTasks.size()) + ")"
+                   ) | bold |
+                       color(Color::YellowLight) | center,
                    btnScopeToggle->Render() | center,
                    separator(),
                    taskListArea,
@@ -351,54 +360,63 @@ Component CreateReviewView(const State::AppState& state,
             });
         });
 
-    return CatchEvent(fullLayout, [&state, dispatch, rightRenderer,
-                                   selectTaskAndFetchComments](Event event) {
-        if (rightRenderer->Focused()) {
+    return CatchEvent(
+        fullLayout, [&state, dispatch, rightRenderer,
+                     selectTaskAndFetchComments](Event event) {
+            if (rightRenderer->Focused()) {
+                return false;
+            }
+
+            if (event == Event::Character('m')) {
+                dispatch(State::ToggleOnlyMyTasksAction{});
+                return true;
+            }
+
+            auto currentReviewTasks = GetReviewTasks(state);
+            if (event == Event::Character('j') || event == Event::ArrowDown) {
+                if (!currentReviewTasks.empty()) {
+                    int currentIndex = -1;
+                    for (size_t i = 0; i < currentReviewTasks.size(); i++) {
+                        if (state.selectedTaskId.has_value() &&
+                            currentReviewTasks[i]->id() ==
+                                *state.selectedTaskId) {
+                            currentIndex = static_cast<int>(i);
+                            break;
+                        }
+                    }
+                    int nextIndex = std::min(
+                        currentIndex + 1,
+                        static_cast<int>(currentReviewTasks.size() - 1)
+                    );
+                    selectTaskAndFetchComments(
+                        currentReviewTasks[nextIndex]->id()
+                    );
+                    return true;
+                }
+            }
+
+            if (event == Event::Character('k') || event == Event::ArrowUp) {
+                if (!currentReviewTasks.empty()) {
+                    int currentIndex = 0;
+                    for (size_t i = 0; i < currentReviewTasks.size(); i++) {
+                        if (state.selectedTaskId.has_value() &&
+                            currentReviewTasks[i]->id() ==
+                                *state.selectedTaskId) {
+                            currentIndex = static_cast<int>(i);
+                            break;
+                        }
+                    }
+                    int prevIndex = std::max(currentIndex - 1, 0);
+                    selectTaskAndFetchComments(
+                        currentReviewTasks[prevIndex]->id()
+                    );
+                    return true;
+                }
+            }
+
             return false;
         }
-
-        if (event == Event::Character('m')) {
-            dispatch(State::ToggleOnlyMyTasksAction{});
-            return true;
-        }
-
-        auto currentReviewTasks = GetReviewTasks(state);
-        if (event == Event::Character('j') || event == Event::ArrowDown) {
-            if (!currentReviewTasks.empty()) {
-                int currentIndex = -1;
-                for (size_t i = 0; i < currentReviewTasks.size(); ++i) {
-                    if (state.selectedTaskId.has_value() &&
-                        currentReviewTasks[i]->id() == *state.selectedTaskId) {
-                        currentIndex = static_cast<int>(i);
-                        break;
-                    }
-                }
-                int nextIndex =
-                    std::min(currentIndex + 1,
-                             static_cast<int>(currentReviewTasks.size() - 1));
-                selectTaskAndFetchComments(currentReviewTasks[nextIndex]->id());
-                return true;
-            }
-        }
-
-        if (event == Event::Character('k') || event == Event::ArrowUp) {
-            if (!currentReviewTasks.empty()) {
-                int currentIndex = 0;
-                for (size_t i = 0; i < currentReviewTasks.size(); ++i) {
-                    if (state.selectedTaskId.has_value() &&
-                        currentReviewTasks[i]->id() == *state.selectedTaskId) {
-                        currentIndex = static_cast<int>(i);
-                        break;
-                    }
-                }
-                int prevIndex = std::max(currentIndex - 1, 0);
-                selectTaskAndFetchComments(currentReviewTasks[prevIndex]->id());
-                return true;
-            }
-        }
-
-        return false;
-    });
+    );
 }
 
 } // namespace Aquarium::UI::Views

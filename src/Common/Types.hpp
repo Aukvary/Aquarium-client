@@ -1,21 +1,23 @@
 #pragma once
-
+#include <concepts>
 #include <coroutine>
 #include <cstdint>
+#include <exception>
 #include <functional>
-#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <variant>
 
 namespace Aquarium::Common {
+
 using TaskId = std::int64_t;
 using UserId = std::int64_t;
 
 enum class AppErrorCode : std::uint8_t {
-    OK = 0,
+    OK,
     UNAUTHENTICATED,
     PERMISSION_DENIED,
     NOT_FOUND,

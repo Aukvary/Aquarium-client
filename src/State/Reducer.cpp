@@ -27,26 +27,26 @@ std::string_view Trim(std::string_view str) noexcept {
 void ToLowerUtf8Into(std::string_view str, std::string& result) {
     result.clear();
     result.reserve(str.size());
-    for (size_t i = 0; i < str.size(); ++i) {
+    for (size_t i = 0; i < str.size(); i++) {
         auto c = static_cast<unsigned char>(str[i]);
         if (c == 0xD0 && i + 1 < str.size()) {
             auto next = static_cast<unsigned char>(str[i + 1]);
             if (next >= 0x90 && next <= 0x9F) {
                 result.push_back(static_cast<char>(0xD0));
                 result.push_back(static_cast<char>(next + 0x20));
-                ++i;
+                i++;
                 continue;
             }
             if (next >= 0xA0 && next <= 0xAF) {
                 result.push_back(static_cast<char>(0xD1));
                 result.push_back(static_cast<char>(next - 0x20));
-                ++i;
+                i++;
                 continue;
             }
             if (next == 0x81) {
                 result.push_back(static_cast<char>(0xD1));
                 result.push_back(static_cast<char>(0x91));
-                ++i;
+                i++;
                 continue;
             }
         }
@@ -54,9 +54,11 @@ void ToLowerUtf8Into(std::string_view str, std::string& result) {
     }
 }
 
-bool ContainsLowerNeedle(std::string_view haystack,
-                         std::string_view lowerNeedle,
-                         std::string& scratch) {
+bool ContainsLowerNeedle(
+    std::string_view haystack,
+    std::string_view lowerNeedle,
+    std::string& scratch
+) {
     if (lowerNeedle.empty()) {
         return true;
     }
@@ -106,7 +108,7 @@ bool AppState::IsTaskAssignedAsWorker(const aquarium::api::Task& task) const {
     if (session.userId <= 0) {
         return false;
     }
-    for (int i = 0; i < task.workerids_size(); ++i) {
+    for (int i = 0; i < task.workerids_size(); i++) {
         if (task.workerids(i) == session.userId) {
             return true;
         }
@@ -120,86 +122,82 @@ bool AppState::IsTaskAssignedAsChecker(const aquarium::api::Task& task) const {
 }
 
 std::vector<const aquarium::api::Task*> AppState::GetFilteredTasks() const {
-    std::vector<const aquarium::api::Task*> result;
-    result.reserve(tasks.size());
+    const bool isReview = currentView == ViewType::Review;
 
-    constexpr std::size_t kLinearDedupThreshold = 64;
-    std::unordered_set<std::int64_t> seenIds;
-    if (tasks.size() > kLinearDedupThreshold) {
-        seenIds.reserve(tasks.size());
-    }
-
-    const std::string_view trimmedQuery = Trim(filter.searchQuery);
     std::string lowerNeedle;
     std::string lowerScratch;
-    if (!trimmedQuery.empty()) {
-        ToLowerUtf8Into(trimmedQuery, lowerNeedle);
-    }
 
-    for (const auto& task : tasks) {
-        const auto id = task.id();
-        if (tasks.size() <= kLinearDedupThreshold) {
-            if (std::ranges::any_of(result, [id](const auto* existing) {
-                    return existing->id() == id;
-                })) {
-                continue;
-            }
-        } else if (!seenIds.insert(id).second) {
-            continue;
-        }
+    ToLowerUtf8Into(Trim(filter.searchQuery), lowerNeedle);
 
-        if (filter.onlyMyTasks) {
-            const bool isMyTask = currentView == ViewType::Review
-                                      ? IsTaskAssignedAsChecker(task)
-                                      : IsTaskAssignedAsWorker(task);
-            if (!isMyTask) {
-                continue;
+    auto filteredTasks =
+        tasks | std::views::filter([this, isReview](const auto& task) {
+            return !filter.onlyMyTasks ||
+                   (isReview ? IsTaskAssignedAsChecker(task)
+                             : IsTaskAssignedAsWorker(task));
+        }) |
+        std::views::filter([this, isReview](const auto& task) {
+            return isReview
+                       ? task.status() == aquarium::api::TaskStatus::IN_REVIEW
+                       : !filter.statusFilter.has_value() ||
+                             task.status() == *filter.statusFilter;
+        }) |
+        std::views::filter([&](const auto& task) {
+            if (lowerNeedle.empty()) {
+                return true;
             }
-        }
 
-        if (currentView == ViewType::Review) {
-            if (task.status() != aquarium::api::TaskStatus::IN_REVIEW) {
-                continue;
-            }
-        } else if (filter.statusFilter.has_value()) {
-            if (task.status() != *filter.statusFilter) {
-                continue;
-            }
-        }
-
-        if (!lowerNeedle.empty()) {
             std::array<char, 24> idBuf{};
-            auto [idEnd, ec] =
-                std::to_chars(idBuf.data(), idBuf.data() + idBuf.size(), id);
+            const auto [idEnd, ec] = std::to_chars(
+                idBuf.data(), idBuf.data() + idBuf.size(), task.id()
+            );
+
             const std::string_view idView(
-                idBuf.data(), static_cast<std::size_t>(idEnd - idBuf.data()));
-            const bool matchId =
-                idView.find(lowerNeedle) != std::string_view::npos;
-            const bool matchTitle =
-                !matchId &&
-                ContainsLowerNeedle(task.title(), lowerNeedle, lowerScratch);
-            const bool matchDesc =
-                !matchId && !matchTitle &&
-                ContainsLowerNeedle(task.description(), lowerNeedle,
-                                    lowerScratch);
-            if (!matchTitle && !matchId && !matchDesc) {
-                continue;
-            }
-        }
+                idBuf.data(), static_cast<std::size_t>(idEnd - idBuf.data())
+            );
 
-        result.push_back(&task);
-    }
+            return idView.find(lowerNeedle) != std::string_view::npos ||
+                   ContainsLowerNeedle(
+                       task.title(), lowerNeedle, lowerScratch
+                   ) ||
+                   ContainsLowerNeedle(
+                       task.description(), lowerNeedle, lowerScratch
+                   );
+        }) |
+        std::views::transform([](const auto& task) { return &task; });
 
-    return result;
+    return {filteredTasks.begin(), filteredTasks.end()};
 }
 
-AppState Reducer::Reduce(AppState state, const Action& action) {
+AppState Reduce(AppState state, const Action& action) {
+    auto updateTask = [&state](const auto& task) {
+        for (auto& t : state.tasks) {
+            if (t.id() == task.id()) {
+                t = task;
+                break;
+            }
+        }
+    };
+
+    auto upsertComment = [&state](const auto& comment) {
+        auto it = std::ranges::find_if(
+            state.activeComments,
+            [&comment](const auto& c) { return c.id() == comment.id(); }
+        );
+
+        if (it == state.activeComments.end()) {
+            state.activeComments.push_back(comment);
+        } else {
+            *it = comment;
+        }
+    };
+
     std::visit(
-        [&state](const auto& a) {
+        [&](const auto& a) {
             using T = std::decay_t<decltype(a)>;
 
             if constexpr (std::is_same_v<T, NavigateToViewAction>) {
                 state.currentView = a.view;
+
                 if (a.view == ViewType::Tasks || a.view == ViewType::Review) {
                     EnsureValidSelectionForFilter(state);
                 }
@@ -254,29 +252,22 @@ AppState Reducer::Reduce(AppState state, const Action& action) {
             } else if constexpr (std::is_same_v<T, SetLoadingTasksAction>) {
                 state.isLoadingTasks = a.loading;
             } else if constexpr (std::is_same_v<T, TasksLoadedAction>) {
-                state.tasks.clear();
-                state.tasks.reserve(a.tasks.size());
-                std::unordered_set<std::int64_t> seenIds;
-                seenIds.reserve(a.tasks.size());
-                for (const auto& t : a.tasks) {
-                    if (seenIds.insert(t.id()).second) {
-                        state.tasks.push_back(t);
-                    }
-                }
+                state.tasks.assign(a.tasks.begin(), a.tasks.end());
                 state.isLoadingTasks = false;
+
                 if (state.selectedTaskId.has_value()) {
-                    bool found = false;
-                    for (const auto& t : state.tasks) {
-                        if (t.id() == *state.selectedTaskId) {
-                            found = true;
-                            break;
+                    const bool missing = std::ranges::none_of(
+                        state.tasks, [&state](const auto& task) {
+                            return task.id() == *state.selectedTaskId;
                         }
-                    }
-                    if (!found) {
+                    );
+
+                    if (missing) {
                         state.selectedTaskId =
                             state.tasks.empty()
                                 ? std::nullopt
                                 : std::make_optional(state.tasks.front().id());
+
                         state.activeComments.clear();
                     }
                 } else if (!state.tasks.empty()) {
@@ -285,18 +276,12 @@ AppState Reducer::Reduce(AppState state, const Action& action) {
             } else if constexpr (std::is_same_v<T, SetLoadingCommentsAction>) {
                 state.isLoadingComments = a.loading;
             } else if constexpr (std::is_same_v<T, CommentsLoadedAction>) {
-                state.isLoadingComments = false;
-                if (state.selectedTaskId.has_value() &&
-                    *state.selectedTaskId == a.taskId) {
-                    state.activeComments.clear();
-                    state.activeComments.reserve(a.comments.size());
-                    std::unordered_set<std::int64_t> seenIds;
-                    seenIds.reserve(a.comments.size());
-                    for (const auto& c : a.comments) {
-                        if (seenIds.insert(c.id()).second) {
-                            state.activeComments.push_back(c);
-                        }
-                    }
+                if (state.selectedTaskId == a.taskId) {
+                    state.isLoadingComments = false;
+
+                    state.activeComments.assign(
+                        a.comments.begin(), a.comments.end()
+                    );
                 }
             } else if constexpr (std::is_same_v<T, SetLoadingUsersAction>) {
                 state.isLoadingUsers = a.loading;
@@ -308,21 +293,18 @@ AppState Reducer::Reduce(AppState state, const Action& action) {
                     std::ranges::find_if(state.tasks, [&a](const auto& t) {
                         return t.id() == a.task.id();
                     });
+
                 if (it != state.tasks.end()) {
                     *it = a.task;
                 } else {
                     state.tasks.insert(state.tasks.begin(), a.task);
                 }
+
                 if (!state.selectedTaskId.has_value()) {
                     state.selectedTaskId = a.task.id();
                 }
             } else if constexpr (std::is_same_v<T, TaskUpdatedAction>) {
-                for (auto& t : state.tasks) {
-                    if (t.id() == a.task.id()) {
-                        t = a.task;
-                        break;
-                    }
-                }
+                updateTask(a.task);
             } else if constexpr (std::is_same_v<T, TaskStatusChangedAction>) {
                 for (auto& t : state.tasks) {
                     if (t.id() == a.taskId) {
@@ -335,49 +317,28 @@ AppState Reducer::Reduce(AppState state, const Action& action) {
                     return t.id() == a.taskId;
                 });
 
-                if (state.selectedTaskId.has_value() &&
-                    *state.selectedTaskId == a.taskId) {
+                if (state.selectedTaskId == a.taskId) {
                     state.selectedTaskId =
                         state.tasks.empty()
                             ? std::nullopt
                             : std::make_optional(state.tasks.front().id());
+
                     state.activeComments.clear();
                 }
             } else if constexpr (std::is_same_v<T, CommentAddedAction>) {
-                if (state.selectedTaskId.has_value() &&
-                    *state.selectedTaskId == a.comment.taskid()) {
-                    auto it = std::ranges::find_if(
-                        state.activeComments, [&a](const auto& c) {
-                            return c.id() == a.comment.id();
-                        });
-                    if (it == state.activeComments.end()) {
-                        state.activeComments.push_back(a.comment);
-                    } else {
-                        *it = a.comment;
-                    }
+                if (state.selectedTaskId == a.comment.taskid()) {
+                    upsertComment(a.comment);
                 }
             } else if constexpr (std::is_same_v<T, TaskRejectedAction>) {
-                for (auto& t : state.tasks) {
-                    if (t.id() == a.task.id()) {
-                        t = a.task;
-                        break;
-                    }
-                }
-                if (state.selectedTaskId.has_value() &&
-                    *state.selectedTaskId == a.task.id()) {
-                    auto it = std::ranges::find_if(
-                        state.activeComments, [&a](const auto& c) {
-                            return c.id() == a.comment.id();
-                        });
-                    if (it == state.activeComments.end()) {
-                        state.activeComments.push_back(a.comment);
-                    } else {
-                        *it = a.comment;
-                    }
+                updateTask(a.task);
+
+                if (state.selectedTaskId == a.task.id()) {
+                    upsertComment(a.comment);
                 }
             }
         },
-        action);
+        action
+    );
 
     return state;
 }
