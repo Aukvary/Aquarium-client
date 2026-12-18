@@ -276,20 +276,16 @@ CreateTaskBoardView(const State::AppState& state,
                 co_return;
             }
             res.Match(
-                [&dispatch, taskId](const auto&) {
-                    dispatch(State::TaskDeletedAction{taskId});
-                    dispatch(State::ShowToastAction{
-                        .message =
-                            "Task #" + std::to_string(taskId) + " deleted.",
-                        .severity = State::ToastSeverity::Info,
-                    });
+                [&dispatch](const auto& value) {
+                    dispatch(State::CommentAddedAction{value});
                 },
                 [&dispatch](const auto& err) {
                     dispatch(State::ShowToastAction{
                         .message = err.message,
                         .severity = State::ToastSeverity::Error,
                     });
-                });
+                }
+            );
         },
     };
     auto remarksPane =
